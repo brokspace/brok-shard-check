@@ -84,6 +84,8 @@ runs:
         IN_OUT: ${{ inputs.output-dir }}
         IN_FAIL_ON: ${{ inputs.fail-on }}
       run: |
+        # The shell is started with -e: undo it, exit codes of the checker are read below.
+        set +e
         set -uo pipefail
         # Inputs reach this script only as environment variables, never interpolated into it.
         case "$IN_KIND" in shard) sub=check ;; skill) sub=skill ;; *) echo "::error::kind must be shard or skill"; exit 2 ;; esac
