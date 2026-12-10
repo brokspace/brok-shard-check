@@ -55,18 +55,27 @@ fn json(bytes: &[u8]) -> Result<Value, ParseError> {
     serde_json::from_slice(bytes).map_err(|e| format!("the tool's output is not the JSON that was expected ({e})"))
 }
 
-/// The path relative to `root`, or `None` when it is outside it (a dependency, a system file) or not a path.
+/// The path with `/` separators and no Windows verbatim prefix.
+fn slashes(path: &str) -> String {
+    let path = path.replace('\\', "/");
+    path.strip_prefix("//?/").map_or(path.clone(), str::to_owned)
+}
+
+/// The path relative to `root`, or `None` when it is outside it (a dependency, a system file) or not a path. Written
+/// on strings, so that it behaves the same on every platform.
 fn relative(path: &str, root: &Path) -> Option<String> {
-    let path = path.trim_start_matches("file://");
-    let p = Path::new(path);
-    let rel = if p.is_absolute() {
-        let root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
-        p.strip_prefix(&root).ok().or_else(|| p.strip_prefix(root.as_path()).ok())?.to_owned()
+    let path = slashes(path.trim_start_matches("file://"));
+    let absolute = path.starts_with('/') || path.as_bytes().get(1) == Some(&b':');
+    let rel = if absolute {
+        let mut roots = vec![slashes(&root.to_string_lossy())];
+        if let Ok(real) = root.canonicalize() {
+            roots.push(slashes(&real.to_string_lossy()));
+        }
+        roots.iter().find_map(|r| path.strip_prefix(&format!("{}/", r.trim_end_matches('/'))))?.to_owned()
     } else {
-        p.to_owned()
+        path
     };
-    let text = rel.to_string_lossy().replace('\\', "/");
-    let text = text.trim_start_matches("./").to_owned();
+    let text = rel.trim_start_matches("./").to_owned();
     (!text.is_empty() && !text.starts_with("../") && !text.contains("/../")).then_some(text)
 }
 
