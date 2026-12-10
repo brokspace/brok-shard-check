@@ -1,0 +1,95 @@
+//! The public baseline ruleset, read from `rulesets/baseline.json` (embedded at build time).
+//!
+//! The file is the source of truth for rule ids, severities, rationales and which profile a rule belongs to. Its
+//! `version` changes whenever a rule is added, removed or changed in what it accepts, so a result names the ruleset it
+//! came from and stays reproducible.
+
+use std::sync::OnceLock;
+
+use serde::Deserialize;
+
+use crate::model::Severity;
+
+const BASELINE: &str = include_str!("../rulesets/baseline.json");
+
+/// One rule of the ruleset.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Rule {
+    /// Stable id, for example `pkg.symlink`.
+    pub id: String,
+    /// What a pass means, in one line.
+    pub title: String,
+    /// How serious a failure is.
+    pub severity: Severity,
+    /// The profiles that include the rule.
+    pub profiles: Vec<String>,
+    /// The ruleset version that introduced it.
+    pub since: String,
+    /// Why the rule exists.
+    pub rationale: String,
+    /// What to do about a failure.
+    pub remediation: String,
+}
+
+/// A versioned set of rules.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Ruleset {
+    /// Id of the ruleset.
+    pub id: String,
+    /// Its SemVer version.
+    pub version: String,
+    /// What it is.
+    pub description: String,
+    /// Profile names and what each is for.
+    pub profiles: std::collections::BTreeMap<String, String>,
+    /// The rules, in the order reports list them.
+    pub rules: Vec<Rule>,
+}
+
+impl Ruleset {
+    /// The rules of a profile, in ruleset order. `None` when the profile does not exist.
+    pub fn rules_of(&self, profile: &str) -> Option<Vec<&Rule>> {
+        self.profiles
+            .contains_key(profile)
+            .then(|| self.rules.iter().filter(|rule| rule.profiles.iter().any(|p| p == profile)).collect())
+    }
+
+    /// Looks a rule up by id.
+    pub fn rule(&self, id: &str) -> Option<&Rule> {
+        self.rules.iter().find(|rule| rule.id == id)
+    }
+}
+
+/// The baseline ruleset.
+pub fn baseline() -> &'static Ruleset {
+    static BASELINE_RULESET: OnceLock<Ruleset> = OnceLock::new();
+    BASELINE_RULESET.get_or_init(|| serde_json::from_str(BASELINE).expect("rulesets/baseline.json is valid"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_baseline_is_consistent() {
+        let ruleset = baseline();
+        assert_eq!(ruleset.id, "brokspace-baseline");
+        semver::Version::parse(&ruleset.version).unwrap();
+        let mut ids = std::collections::BTreeSet::new();
+        for rule in &ruleset.rules {
+            assert!(ids.insert(&rule.id), "duplicate rule id {}", rule.id);
+            assert!(rule.id.chars().all(|c| c.is_ascii_lowercase() || c == '.' || c == '-'), "{}", rule.id);
+            assert!(!rule.profiles.is_empty());
+            for profile in &rule.profiles {
+                assert!(ruleset.profiles.contains_key(profile), "{} names unknown profile {profile}", rule.id);
+            }
+            assert!(semver::Version::parse(&rule.since).unwrap() <= semver::Version::parse(&ruleset.version).unwrap());
+            assert!(!rule.rationale.is_empty() && !rule.remediation.is_empty());
+        }
+        // The default profile is contained in the public registry one.
+        let default = ruleset.rules_of("default").unwrap();
+        let registry = ruleset.rules_of("public-registry").unwrap();
+        assert!(default.iter().all(|rule| registry.iter().any(|r| r.id == rule.id)));
+        assert!(registry.len() > default.len());
+    }
+}

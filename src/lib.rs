@@ -1,1 +1,158 @@
 //! Reproducible checks for Brokspace shards and skills.
+//!
+//! - [`check`]: runs the rules of a profile of the [baseline ruleset](ruleset) on a package directory and returns a
+//!   [`Report`](model::Report).
+//! - [`treehash`]: the canonical tree hash (`tree-v1`) and its limits.
+//!
+//! What the checker never does: run any code of the package (`build.command`, the entrypoint, scripts), follow a
+//! link, or touch the network. Two runs on the same files with the same checker and ruleset versions give the same
+//! report: it holds no clock, no environment and no local path.
+
+pub mod checks;
+pub mod inventory;
+pub mod model;
+pub mod outcomes;
+pub mod report_text;
+pub mod ruleset;
+pub mod treehash;
+
+use std::path::Path;
+
+use inventory::Inventory;
+use model::{Checker, Report, RulesetRef, Subject, Verdict};
+use outcomes::Outcomes;
+use treehash::Limits;
+
+/// The name of this tool in reports.
+pub const CHECKER_NAME: &str = "brok-shard-check";
+/// The version of this tool in reports.
+pub const CHECKER_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The default profile: is this a valid shard package.
+pub const PROFILE_DEFAULT: &str = "default";
+/// What the public registry asks of a package.
+pub const PROFILE_PUBLIC_REGISTRY: &str = "public-registry";
+
+/// Why a check could not produce a report at all (as opposed to a report that says `failed`).
+#[derive(Debug, thiserror::Error)]
+pub enum CheckError {
+    /// The profile is not one of the ruleset.
+    #[error("unknown profile `{0}`: use one of {1}")]
+    UnknownProfile(String, String),
+    /// The path is not a directory.
+    #[error("`{0}` is not a directory")]
+    NotADirectory(String),
+}
+
+/// How to check.
+#[derive(Debug, Clone)]
+pub struct Options {
+    /// The profile, `default` or `public-registry`.
+    pub profile: String,
+    /// Bounds for reading the package.
+    pub limits: Limits,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self { profile: PROFILE_DEFAULT.to_owned(), limits: Limits::default() }
+    }
+}
+
+/// What this result does not say. Part of every report.
+pub fn limitations() -> Vec<String> {
+    vec![
+        "passed means the rules of this ruleset found nothing wrong in the files that were read. It does not mean the \
+         shard is safe or free of vulnerabilities."
+            .to_owned(),
+        "The package is read, never run: build commands, scripts and executables are not executed or analysed."
+            .to_owned(),
+        "Permissions are what the manifest declares. Whether the operating system enforces them is reported by brok \
+         when the shard is installed."
+            .to_owned(),
+    ]
+}
+
+/// Checks the package in `root` with `options`.
+pub fn check(root: &Path, options: &Options) -> Result<Report, CheckError> {
+    let ruleset = ruleset::baseline();
+    let rules = ruleset.rules_of(&options.profile).ok_or_else(|| {
+        CheckError::UnknownProfile(
+            options.profile.clone(),
+            ruleset.profiles.keys().cloned().collect::<Vec<_>>().join(", "),
+        )
+    })?;
+    if !root.is_dir() {
+        return Err(CheckError::NotADirectory(root.display().to_string()));
+    }
+    let mut out = Outcomes::new(rules);
+    let inventory = Inventory::read(root, &options.limits);
+    checks::package(&inventory, &mut out);
+
+    let loaded = checks::load_manifest(root, &inventory, &mut out);
+    match &loaded.manifest {
+        Some(manifest) => {
+            checks::consistency(manifest, &inventory, &mut out);
+            checks::permissions(manifest, &loaded.secrets, &mut out);
+            checks::metadata(manifest, &mut out);
+        }
+        None => {
+            let why = "shard.json could not be read as a manifest";
+            for id in [
+                "entrypoint.available",
+                "entrypoint.in-package",
+                "build.shell",
+                "skills.directory",
+                "platform.targets",
+                "perm.unused",
+                "perm.fs-write-root",
+                "perm.process-shell",
+                "perm.subscribe-all",
+                "perm.rationale",
+                "meta.description",
+                "meta.license",
+                "meta.repository",
+                "meta.brok",
+            ] {
+                out.not_run(id, why);
+            }
+        }
+    }
+
+    // The tree digest, when the package is a tree that can be hashed.
+    let hashable = inventory.complete
+        && inventory.problems.is_empty()
+        && inventory.items.iter().all(|i| matches!(i.kind, inventory::ItemKind::File(_) | inventory::ItemKind::Dir));
+    let digest = if hashable {
+        match treehash::hash_dir(root, &options.limits) {
+            Ok(digest) => Some(digest),
+            Err(e) => {
+                out.error("pkg.limits", format!("The package could not be hashed: {e}."));
+                None
+            }
+        }
+    } else {
+        None
+    };
+
+    let findings = out.into_findings();
+    let verdict = Verdict::of(findings.iter().map(|f| f.status));
+    let manifest = loaded.manifest.as_ref();
+    Ok(Report {
+        checker: Checker { name: CHECKER_NAME.to_owned(), version: CHECKER_VERSION.to_owned() },
+        ruleset: RulesetRef {
+            id: ruleset.id.clone(),
+            version: ruleset.version.clone(),
+            profile: options.profile.clone(),
+        },
+        subject: Subject {
+            name: manifest.map(|m| m.name.clone()),
+            version: loaded.version.clone(),
+            tree_digest: digest.as_ref().map(|d| d.to_string()),
+            files: digest.as_ref().map(treehash::TreeDigest::files),
+        },
+        verdict,
+        findings,
+        limitations: limitations(),
+    })
+}

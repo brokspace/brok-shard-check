@@ -1,0 +1,195 @@
+//! The result model: what a check says, in terms that cannot be read as stronger than what ran.
+
+use serde::{Deserialize, Serialize};
+
+/// What happened to one control.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    /// The control ran and found nothing wrong. Never stronger than that: see the limits in the report.
+    Passed,
+    /// The control ran and found a problem.
+    Failed,
+    /// The control did not run: a tool is missing, or something it depends on failed.
+    NotRun,
+    /// The control does not apply to this package.
+    NotApplicable,
+    /// The control tried to run and could not finish.
+    Error,
+}
+
+impl Status {
+    /// The word used in reports.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Passed => "passed",
+            Self::Failed => "failed",
+            Self::NotRun => "not_run",
+            Self::NotApplicable => "not_applicable",
+            Self::Error => "error",
+        }
+    }
+}
+
+/// How serious a finding is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Severity {
+    /// Worth knowing.
+    Info,
+    /// Minor.
+    Low,
+    /// Should be fixed before publishing.
+    Medium,
+    /// Serious.
+    High,
+    /// Makes the package unusable or unsafe to read.
+    Critical,
+}
+
+impl Severity {
+    /// The word used in reports.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Info => "info",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Critical => "critical",
+        }
+    }
+}
+
+/// The outcome of one rule: a pass or not-applicable per rule, one entry per problem for a failure.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Finding {
+    /// Stable id of the rule, for example `pkg.symlink`.
+    pub rule_id: String,
+    /// Severity of the rule.
+    pub severity: Severity,
+    /// What happened.
+    pub status: Status,
+    /// What was found and, for a failure, what to do. Never contains a local path outside the package.
+    pub message: String,
+    /// Where, relative to the package root (`shard.json`, `skills/a/SKILL.md`), when it is somewhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+}
+
+/// The overall result. Only `Passed` means every control of the profile ran and passed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    /// Every control that applies ran and passed.
+    Passed,
+    /// At least one control failed.
+    Failed,
+    /// No control failed, but at least one could not finish.
+    Error,
+    /// No control failed or errored, but at least one did not run.
+    NotRun,
+}
+
+impl Verdict {
+    /// The word used in reports.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Passed => "passed",
+            Self::Failed => "failed",
+            Self::Error => "error",
+            Self::NotRun => "not_run",
+        }
+    }
+
+    /// The overall verdict of a set of control statuses. Every control of a profile is mandatory: a `failed`,
+    /// `error` or `not_run` one can never produce `Passed`, and the worst of them wins (failed, then error, then
+    /// not run).
+    pub fn of(statuses: impl IntoIterator<Item = Status>) -> Self {
+        let mut verdict = Self::Passed;
+        for status in statuses {
+            match status {
+                Status::Failed => return Self::Failed,
+                Status::Error => verdict = Self::Error,
+                Status::NotRun if verdict == Self::Passed => verdict = Self::NotRun,
+                _ => {}
+            }
+        }
+        verdict
+    }
+}
+
+/// The tool that produced a report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Checker {
+    /// `brok-shard-check`.
+    pub name: String,
+    /// Its SemVer version.
+    pub version: String,
+}
+
+/// The ruleset a report was produced with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RulesetRef {
+    /// Id of the ruleset, for example `brokspace-baseline`.
+    pub id: String,
+    /// Its SemVer version.
+    pub version: String,
+    /// The profile that selected the rules: `default` or `public-registry`.
+    pub profile: String,
+}
+
+/// What was checked, without anything that depends on where it was.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Subject {
+    /// The `name` of the manifest, when it could be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The `version` of the manifest, when it could be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// The canonical tree digest of the package (`tree-v1:sha256:...`), when the package could be hashed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tree_digest: Option<String>,
+    /// Number of files hashed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<usize>,
+}
+
+/// The result of checking a package.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Report {
+    /// The tool and its version.
+    pub checker: Checker,
+    /// The ruleset and profile.
+    pub ruleset: RulesetRef,
+    /// What was checked.
+    pub subject: Subject,
+    /// The overall result.
+    pub verdict: Verdict,
+    /// One entry per rule that passed or does not apply, one per problem for a rule that failed, in ruleset order.
+    pub findings: Vec<Finding>,
+    /// What this result does not say.
+    pub limitations: Vec<String>,
+}
+
+impl Report {
+    /// Findings of one status.
+    pub fn with_status(&self, status: Status) -> impl Iterator<Item = &Finding> {
+        self.findings.iter().filter(move |f| f.status == status)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mandatory_control_that_did_not_pass_never_gives_a_pass() {
+        use Status::*;
+        assert_eq!(Verdict::of([Passed, NotApplicable]), Verdict::Passed);
+        assert_eq!(Verdict::of([Passed, NotRun]), Verdict::NotRun);
+        assert_eq!(Verdict::of([Passed, Error, NotRun]), Verdict::Error);
+        assert_eq!(Verdict::of([NotRun, Failed, Error]), Verdict::Failed);
+        assert_eq!(Verdict::of([]), Verdict::Passed);
+    }
+}

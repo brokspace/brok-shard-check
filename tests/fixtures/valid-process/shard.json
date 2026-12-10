@@ -1,0 +1,17 @@
+{
+  "name": "todo-scanner",
+  "version": "1.2.0",
+  "description": "Reports TODO markers in changed files",
+  "purpose": "Reads the files that change and publishes the markers it finds; it needs git to see what changed.",
+  "license": "MIT OR Apache-2.0",
+  "repository": "https://github.com/acme/todo-scanner",
+  "brok": ">=0.26, <1.0",
+  "entrypoint": "bin/todo-scanner",
+  "permissions": {
+    "filesystem": { "read": ["src/"], "write": [".brokspace/reports/"] },
+    "network": false,
+    "process": ["git"]
+  },
+  "subscribes_to": ["file:changed"],
+  "publishes_to": ["todo:found"]
+}
