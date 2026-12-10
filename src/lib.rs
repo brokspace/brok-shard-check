@@ -12,14 +12,17 @@ pub mod checks;
 pub mod inventory;
 pub mod model;
 pub mod outcomes;
+pub mod report_json;
 pub mod report_text;
 pub mod ruleset;
+pub mod sarif;
+pub mod sbom;
 pub mod treehash;
 
 use std::path::Path;
 
 use inventory::Inventory;
-use model::{Checker, Report, RulesetRef, Subject, Verdict};
+use model::{Checker, Provenance, Report, RulesetRef, Subject, Verdict};
 use outcomes::Outcomes;
 use treehash::Limits;
 
@@ -42,6 +45,12 @@ pub enum CheckError {
     /// The path is not a directory.
     #[error("`{0}` is not a directory")]
     NotADirectory(String),
+    /// The manifest could not be read, so there is nothing to describe.
+    #[error("shard.json could not be read as a manifest: run `check` to see why")]
+    NoManifest,
+    /// A provenance field has the wrong shape.
+    #[error("{0}")]
+    BadProvenance(String),
 }
 
 /// How to check.
@@ -51,11 +60,13 @@ pub struct Options {
     pub profile: String,
     /// Bounds for reading the package.
     pub limits: Limits,
+    /// What the caller says about where the package came from; repeated in the report.
+    pub provenance: Provenance,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { profile: PROFILE_DEFAULT.to_owned(), limits: Limits::default() }
+        Self { profile: PROFILE_DEFAULT.to_owned(), limits: Limits::default(), provenance: Provenance::default() }
     }
 }
 
@@ -73,8 +84,22 @@ pub fn limitations() -> Vec<String> {
     ]
 }
 
+/// A report with what was understood of the manifest.
+#[derive(Debug)]
+pub struct Analysis {
+    /// The report.
+    pub report: Report,
+    /// The manifest, when it parsed (it may still have failed validation).
+    pub manifest: Option<brok_sdk::ShardManifest>,
+}
+
 /// Checks the package in `root` with `options`.
 pub fn check(root: &Path, options: &Options) -> Result<Report, CheckError> {
+    analyze(root, options).map(|analysis| analysis.report)
+}
+
+/// Checks the package in `root` and keeps the manifest, for outputs that describe the package (the SBOM).
+pub fn analyze(root: &Path, options: &Options) -> Result<Analysis, CheckError> {
     let ruleset = ruleset::baseline();
     let rules = ruleset.rules_of(&options.profile).ok_or_else(|| {
         CheckError::UnknownProfile(
@@ -82,6 +107,7 @@ pub fn check(root: &Path, options: &Options) -> Result<Report, CheckError> {
             ruleset.profiles.keys().cloned().collect::<Vec<_>>().join(", "),
         )
     })?;
+    options.provenance.validate().map_err(CheckError::BadProvenance)?;
     if !root.is_dir() {
         return Err(CheckError::NotADirectory(root.display().to_string()));
     }
@@ -138,7 +164,8 @@ pub fn check(root: &Path, options: &Options) -> Result<Report, CheckError> {
     let findings = out.into_findings();
     let verdict = Verdict::of(findings.iter().map(|f| f.status));
     let manifest = loaded.manifest.as_ref();
-    Ok(Report {
+    let report = Report {
+        schema_version: model::SCHEMA_VERSION.to_owned(),
         checker: Checker { name: CHECKER_NAME.to_owned(), version: CHECKER_VERSION.to_owned() },
         ruleset: RulesetRef {
             id: ruleset.id.clone(),
@@ -151,8 +178,10 @@ pub fn check(root: &Path, options: &Options) -> Result<Report, CheckError> {
             tree_digest: digest.as_ref().map(|d| d.to_string()),
             files: digest.as_ref().map(treehash::TreeDigest::files),
         },
+        provenance: Some(options.provenance.clone()).filter(|p| !p.is_empty()),
         verdict,
         findings,
         limitations: limitations(),
-    })
+    };
+    Ok(Analysis { report, manifest: loaded.manifest })
 }

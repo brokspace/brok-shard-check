@@ -62,6 +62,7 @@ impl Severity {
 
 /// The outcome of one rule: a pass or not-applicable per rule, one entry per problem for a failure.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Finding {
     /// Stable id of the rule, for example `pkg.symlink`.
     pub rule_id: String,
@@ -120,6 +121,7 @@ impl Verdict {
 
 /// The tool that produced a report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Checker {
     /// `brok-shard-check`.
     pub name: String,
@@ -129,6 +131,7 @@ pub struct Checker {
 
 /// The ruleset a report was produced with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RulesetRef {
     /// Id of the ruleset, for example `brokspace-baseline`.
     pub id: String,
@@ -140,6 +143,7 @@ pub struct RulesetRef {
 
 /// What was checked, without anything that depends on where it was.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Subject {
     /// The `name` of the manifest, when it could be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -155,15 +159,84 @@ pub struct Subject {
     pub files: Option<usize>,
 }
 
+/// What the caller says about the package: the facts an attestation binds the result to. The checker does not verify
+/// them (it reads a directory, not the repository or the registry); it checks their shape and repeats them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Provenance {
+    /// Digest of the published artifact, `sha256:<64 hex>`: not the tree digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_digest: Option<String>,
+    /// `owner/name` of the source repository.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    /// The commit the package was built from, as 40 or 64 hex characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// The release tag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
+}
+
+impl Provenance {
+    /// Whether nothing is set.
+    pub fn is_empty(&self) -> bool {
+        self.artifact_digest.is_none() && self.repository.is_none() && self.commit.is_none() && self.tag.is_none()
+    }
+
+    /// Checks the shape of each field.
+    pub fn validate(&self) -> Result<(), String> {
+        let hex = |s: &str| s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+        if let Some(digest) = &self.artifact_digest
+            && !digest.strip_prefix("sha256:").is_some_and(|h| h.len() == 64 && hex(h))
+        {
+            return Err(format!("artifact digest `{digest}` must be `sha256:` and 64 lowercase hex characters"));
+        }
+        if let Some(repository) = &self.repository {
+            let ok = repository.split_once('/').is_some_and(|(owner, name)| {
+                let part = |p: &str| {
+                    !p.is_empty()
+                        && p.len() <= 100
+                        && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+                };
+                part(owner) && part(name) && !name.contains('/')
+            });
+            if !ok {
+                return Err(format!("repository `{repository}` must be `owner/name`"));
+            }
+        }
+        if let Some(commit) = &self.commit
+            && !((commit.len() == 40 || commit.len() == 64) && hex(commit))
+        {
+            return Err(format!("commit `{commit}` must be 40 or 64 lowercase hex characters"));
+        }
+        if let Some(tag) = &self.tag
+            && (tag.is_empty() || tag.len() > 200 || tag.chars().any(char::is_control))
+        {
+            return Err("tag must be 1 to 200 characters without control characters".to_owned());
+        }
+        Ok(())
+    }
+}
+
+/// Version of the JSON report schema. See `docs/report-schema.md` for what may change in a minor version.
+pub const SCHEMA_VERSION: &str = "1.0";
+
 /// The result of checking a package.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Report {
+    /// Version of the JSON schema this report follows (`MAJOR.MINOR`): see `docs/report-schema.md`.
+    pub schema_version: String,
     /// The tool and its version.
     pub checker: Checker,
     /// The ruleset and profile.
     pub ruleset: RulesetRef,
     /// What was checked.
     pub subject: Subject,
+    /// Where the package came from and what its published artifact is, when the caller said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<Provenance>,
     /// The overall result.
     pub verdict: Verdict,
     /// One entry per rule that passed or does not apply, one per problem for a rule that failed, in ruleset order.
