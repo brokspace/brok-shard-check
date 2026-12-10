@@ -3,10 +3,13 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use brok_shard_check::model::Provenance;
 use brok_shard_check::model::Verdict;
 use brok_shard_check::treehash::{self, Limits};
-use brok_shard_check::{Options, PROFILE_DEFAULT, check, report_text, ruleset};
-use clap::{Parser, Subcommand};
+use brok_shard_check::{
+    CHECKER_VERSION, CheckError, Options, PROFILE_DEFAULT, analyze, report_json, report_text, ruleset, sarif, sbom,
+};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 /// Reproducible checks for Brokspace shards. Nothing in the package is ever run.
 ///
@@ -27,6 +30,24 @@ enum Command {
         /// `default` (valid package) or `public-registry` (what the public registry asks).
         #[arg(long, default_value = PROFILE_DEFAULT)]
         profile: String,
+        /// `text` for a person, `json` for the Hub and tools, `sarif` for GitHub Code Scanning.
+        #[arg(long, value_enum, default_value = "text")]
+        format: Format,
+        /// Write the report to this file instead of the standard output.
+        #[arg(long, short)]
+        output: Option<PathBuf>,
+        #[command(flatten)]
+        provenance: Facts,
+    },
+    /// Print the software bill of materials of a shard (CycloneDX 1.6 JSON).
+    Sbom {
+        /// The shard directory.
+        path: PathBuf,
+        /// Write the BOM to this file instead of the standard output.
+        #[arg(long, short)]
+        output: Option<PathBuf>,
+        #[command(flatten)]
+        provenance: Facts,
     },
     /// Print the canonical tree digest of a directory (`tree-v1:sha256:...`).
     Digest {
@@ -39,6 +60,51 @@ enum Command {
         #[arg(long, default_value = PROFILE_DEFAULT)]
         profile: String,
     },
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum Format {
+    Text,
+    Json,
+    Sarif,
+}
+
+/// What the caller knows about where the package came from. Repeated in reports, never verified here.
+#[derive(Debug, Args)]
+struct Facts {
+    /// Digest of the published artifact: `sha256:` and 64 hex characters.
+    #[arg(long)]
+    artifact_digest: Option<String>,
+    /// Source repository, `owner/name`.
+    #[arg(long)]
+    repository: Option<String>,
+    /// Source commit (40 or 64 hex characters).
+    #[arg(long)]
+    commit: Option<String>,
+    /// Release tag.
+    #[arg(long)]
+    tag: Option<String>,
+}
+
+impl From<Facts> for Provenance {
+    fn from(facts: Facts) -> Self {
+        Self {
+            artifact_digest: facts.artifact_digest,
+            repository: facts.repository,
+            commit: facts.commit,
+            tag: facts.tag,
+        }
+    }
+}
+
+fn emit(text: String, output: Option<&PathBuf>) -> Result<(), String> {
+    match output {
+        Some(path) => std::fs::write(path, text).map_err(|e| format!("cannot write {}: {e}", path.display())),
+        None => {
+            print!("{text}");
+            Ok(())
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -54,16 +120,34 @@ fn main() -> ExitCode {
 
 fn run(command: Command) -> Result<ExitCode, String> {
     match command {
-        Command::Check { path, profile } => {
-            let options = Options { profile, ..Options::default() };
-            let report = check(&path, &options).map_err(|e| e.to_string())?;
-            print!("{}", report_text::render(&report));
+        Command::Check { path, profile, format, output, provenance } => {
+            let options = Options { profile, provenance: provenance.into(), ..Options::default() };
+            let report = analyze(&path, &options).map_err(|e| e.to_string())?.report;
+            let text = match format {
+                Format::Text => report_text::render(&report),
+                Format::Json => report_json::render(&report),
+                Format::Sarif => sarif::render(&report),
+            };
+            emit(text, output.as_ref())?;
             Ok(ExitCode::from(match report.verdict {
                 Verdict::Passed => 0,
                 Verdict::Failed => 1,
                 Verdict::Error => 3,
                 Verdict::NotRun => 4,
             }))
+        }
+        Command::Sbom { path, output, provenance } => {
+            let options = Options { provenance: provenance.into(), ..Options::default() };
+            let analysis = analyze(&path, &options).map_err(|e| e.to_string())?;
+            let manifest = analysis.manifest.ok_or_else(|| CheckError::NoManifest.to_string())?;
+            let bom = sbom::to_value(
+                &manifest,
+                analysis.report.subject.tree_digest.as_deref(),
+                &options.provenance,
+                CHECKER_VERSION,
+            );
+            emit(sbom::render(&bom), output.as_ref())?;
+            Ok(ExitCode::SUCCESS)
         }
         Command::Digest { path } => {
             let digest = treehash::hash_dir(&path, &Limits::default()).map_err(|e| e.to_string())?;

@@ -59,3 +59,49 @@ fn rules_lists_a_profile() {
     let default = String::from_utf8_lossy(&run(&["rules"]).stdout).into_owned();
     assert!(!default.contains("perm.rationale"));
 }
+
+#[test]
+fn formats_and_the_exit_status_are_independent() {
+    for format in ["json", "sarif"] {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("shard.json"), r#"{"name":"A","version":"1.0.0","entrypoint":"x"}"#).unwrap();
+        let out = run(&["check", &tmp.path().display().to_string(), "--format", format]);
+        assert_eq!(out.status.code(), Some(1), "{format}");
+        let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert!(value.is_object());
+    }
+}
+
+#[test]
+fn output_goes_to_a_file_and_provenance_is_checked() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("report.json");
+    let out = run(&[
+        "check",
+        &fixture("valid-skills"),
+        "--format",
+        "json",
+        "-o",
+        &file.display().to_string(),
+        "--tag",
+        "v1",
+        "--repository",
+        "acme/skills",
+    ]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(out.stdout.is_empty());
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(value["provenance"]["repository"], "acme/skills");
+    let bad = run(&["check", &fixture("valid-skills"), "--commit", "nothex"]);
+    assert_eq!(bad.status.code(), Some(3));
+}
+
+#[test]
+fn sbom_prints_cyclonedx_and_needs_a_manifest() {
+    let out = run(&["sbom", &fixture("valid-process"), "--artifact-digest", &format!("sha256:{}", "c".repeat(64))]);
+    assert_eq!(out.status.code(), Some(0));
+    let bom: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(bom["bomFormat"], "CycloneDX");
+    let tmp = tempfile::tempdir().unwrap();
+    assert_eq!(run(&["sbom", &tmp.path().display().to_string()]).status.code(), Some(3));
+}

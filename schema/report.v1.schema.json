@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/brokspace/brok-shard-check/main/schema/report.v1.schema.json",
+  "title": "brok-shard-check report, schema 1.0",
+  "description": "The result of checking a package. `verdict` is `passed` only when no finding is `failed`, `error` or `not_run`. `passed` means no configured rule matched: it is never a claim that the package is safe, and `limitations` says so in every report. Consumers must ignore fields they do not know (see docs/report-schema.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "checker", "ruleset", "subject", "verdict", "findings", "limitations"],
+  "properties": {
+    "schemaVersion": { "type": "string", "pattern": "^1\\.[0-9]+$", "description": "MAJOR.MINOR of this schema." },
+    "checker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string", "const": "brok-shard-check" },
+        "version": { "$ref": "#/$defs/semver" }
+      }
+    },
+    "ruleset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "profile"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "version": { "$ref": "#/$defs/semver" },
+        "profile": { "type": "string", "minLength": 1, "maxLength": 100 }
+      }
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What was checked. `treeDigest` is the canonical tree hash (docs/tree-hash.md), not the digest of the published artifact.",
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "treeDigest": { "type": "string", "pattern": "^tree-v1:sha256:[0-9a-f]{64}$" },
+        "files": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the caller said about the package. The checker checks the shape of these values, not that they are true.",
+      "properties": {
+        "artifactDigest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "repository": { "type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$" },
+        "commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+        "tag": { "type": "string", "minLength": 1, "maxLength": 200 }
+      }
+    },
+    "verdict": { "$ref": "#/$defs/verdict" },
+    "findings": {
+      "type": "array",
+      "maxItems": 500,
+      "items": { "$ref": "#/$defs/finding" }
+    },
+    "limitations": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 },
+      "description": "What this result does not say. Always present, and meant to be shown with the result."
+    }
+  },
+  "$defs": {
+    "semver": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.+-]+)?$" },
+    "verdict": { "enum": ["passed", "failed", "error", "not_run"] },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ruleId", "severity", "status", "message"],
+      "properties": {
+        "ruleId": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "severity": { "enum": ["info", "low", "medium", "high", "critical"] },
+        "status": { "enum": ["passed", "failed", "not_run", "not_applicable", "error"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 300, "description": "Path relative to the package root." }
+      }
+    }
+  }
+}

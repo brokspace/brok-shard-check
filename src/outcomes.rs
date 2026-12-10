@@ -5,8 +5,12 @@ use std::collections::BTreeMap;
 use crate::model::{Finding, Status};
 use crate::ruleset::Rule;
 
-/// Most findings reported for one rule; the rest are counted in one final finding.
-const PER_RULE_LIMIT: usize = 20;
+/// Findings of a report stay under 500 (what the Hub accepts): each rule may list at most `MAX_FINDINGS` divided by the
+/// number of rules of the profile; the rest of its problems are counted in one final finding.
+const MAX_FINDINGS: usize = 480;
+/// The longest message and location of a finding, so a report fits the limits of its consumers.
+const MAX_MESSAGE: usize = 1000;
+const MAX_LOCATION: usize = 300;
 
 #[derive(Default)]
 struct One {
@@ -68,6 +72,7 @@ impl<'r> Outcomes<'r> {
 
     /// The findings, rule by rule in ruleset order.
     pub fn into_findings(self) -> Vec<Finding> {
+        let per_rule = (MAX_FINDINGS / self.rules.len().max(1)).max(1);
         let mut findings = Vec::new();
         for rule in &self.rules {
             let one = self.by_rule.get(rule.id.as_str());
@@ -75,8 +80,8 @@ impl<'r> Outcomes<'r> {
                 rule_id: rule.id.clone(),
                 severity: rule.severity,
                 status,
-                message,
-                location,
+                message: clip(message, MAX_MESSAGE),
+                location: location.map(|l| clip(l, MAX_LOCATION)),
             };
             let Some(one) = one else {
                 findings.push(make(Status::Passed, rule.title.clone(), None));
@@ -87,13 +92,13 @@ impl<'r> Outcomes<'r> {
                 problems.sort();
                 problems.dedup();
                 let total = problems.len();
-                for (location, message) in problems.into_iter().take(PER_RULE_LIMIT) {
+                for (location, message) in problems.into_iter().take(per_rule) {
                     findings.push(make(Status::Failed, format!("{message} {}", rule.remediation), location));
                 }
-                if total > PER_RULE_LIMIT {
+                if total > per_rule {
                     findings.push(make(
                         Status::Failed,
-                        format!("{} more problems of this kind are not listed", total - PER_RULE_LIMIT),
+                        format!("{} more problems of this kind are not listed", total - per_rule),
                         None,
                     ));
                 }
@@ -108,5 +113,28 @@ impl<'r> Outcomes<'r> {
             }
         }
         findings
+    }
+}
+
+/// Cuts `text` to at most `max` characters, ending in an ellipsis when it was cut.
+fn clip(text: String, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text;
+    }
+    let mut clipped: String = text.chars().take(max - 1).collect();
+    clipped.push('\u{2026}');
+    clipped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_text_is_cut_with_an_ellipsis() {
+        assert_eq!(clip("abc".into(), 3), "abc");
+        let clipped = clip("é".repeat(10), 4);
+        assert_eq!(clipped.chars().count(), 4);
+        assert!(clipped.ends_with('\u{2026}'));
     }
 }
