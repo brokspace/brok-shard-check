@@ -35,3 +35,14 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --locked
+
+  # A second, independent implementation of the tree hash must agree with the vectors.
+  vectors:
+    name: tree hash vectors (node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node vectors/verify.mjs
