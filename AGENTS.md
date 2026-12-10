@@ -18,12 +18,27 @@ Rules that must hold:
 - A rule id, a report field or the tree hash format never changes meaning silently: bump the ruleset, schema or
   format version and say so in `CHANGELOG.md`.
 
+## Layout
+
+```text
+src/treehash.rs        the canonical tree hash (docs/tree-hash.md)
+vectors/               cross-implementation test vectors and the independent Node check (vectors/verify.mjs)
+tests/                 integration tests, including the vectors against the Rust implementation
+docs/                  specifications
+```
+
+The vectors file is append-only for a format version. To add a vector, add it to the file without `expect`, run
+`BROK_TREE_VECTORS_DIGESTS=digests.json cargo test --test tree_hash_vectors` (it writes the digests the Rust code
+computes), copy the new `expect` in, and confirm `node vectors/verify.mjs` agrees: the Node script is the independent
+check, so never take an expectation from one implementation only.
+
 ## Build and test
 
 ```sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
+node vectors/verify.mjs
 ```
 
 ## Conventions
