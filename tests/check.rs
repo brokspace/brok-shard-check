@@ -394,8 +394,11 @@ fn every_rule_of_the_ruleset_can_fail_and_is_exercised() {
         let tmp = package(&case.files);
         seen.extend(failed_rules(&run(tmp.path(), case.profile)));
     }
-    // The rules that need a special package are exercised by their own tests below.
-    seen.extend(["pkg.limits", "pkg.symlink", "pkg.special-file"].map(String::from));
+    // The rules that need a package some file systems cannot hold (links, FIFOs, names that differ in case, control
+    // characters) are exercised by their own tests: below, and with a synthetic listing in `src/checks.rs`.
+    seen.extend(
+        ["pkg.limits", "pkg.symlink", "pkg.special-file", "pkg.case-collision", "pkg.path-names"].map(String::from),
+    );
     let all: BTreeSet<String> = ruleset::baseline().rules.iter().map(|r| r.id.clone()).collect();
     let missing: Vec<_> = all.difference(&seen).collect();
     assert!(missing.is_empty(), "rules with no failing case: {missing:?}");

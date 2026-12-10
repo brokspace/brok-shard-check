@@ -404,3 +404,35 @@ pub fn metadata(manifest: &ShardManifest, out: &mut Outcomes<'_>) {
         out.fail("meta.brok", Some(MANIFEST_FILE), "The manifest does not declare the `brok` versions it works with.");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::inventory::Item;
+    use crate::model::Status;
+    use crate::ruleset;
+
+    /// A listing written by hand: some file systems cannot hold these packages, so they are not made on disk.
+    fn listing(paths: &[&str]) -> Inventory {
+        let items = paths.iter().map(|path| Item { path: (*path).to_owned(), kind: ItemKind::File(1) }).collect();
+        Inventory { items, problems: Vec::new(), complete: true }
+    }
+
+    fn failed_ids(inventory: &Inventory) -> Vec<String> {
+        let mut out = Outcomes::new(ruleset::baseline().rules_of("default").unwrap());
+        package(inventory, &mut out);
+        out.into_findings().into_iter().filter(|f| f.status == Status::Failed).map(|f| f.rule_id).collect()
+    }
+
+    #[test]
+    fn names_that_differ_only_in_case_collide() {
+        assert_eq!(failed_ids(&listing(&["README.md", "Readme.md", "other"])), ["pkg.case-collision"]);
+        assert!(failed_ids(&listing(&["a", "b"])).is_empty());
+    }
+
+    #[test]
+    fn control_characters_and_backslashes_in_names_are_findings() {
+        assert_eq!(failed_ids(&listing(&["bad\u{7}name"])), ["pkg.path-names"]);
+        assert_eq!(failed_ids(&listing(&["a\\b"])), ["pkg.path-names"]);
+    }
+}
