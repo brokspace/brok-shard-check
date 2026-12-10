@@ -203,6 +203,10 @@ pub struct Verified {
     pub log_index: i64,
     /// Whether the entry's inclusion proof and checkpoint were verified too, not only the log's signed promise.
     pub inclusion_proof_verified: bool,
+    /// The statement's predicate when it is not SLSA provenance (for example the checker's own, see
+    /// `docs/predicate.md`), only after everything else verified. Its content is as trustworthy as the signer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub predicate: Option<Value>,
     /// Present for SLSA provenance v1, after it agreed with the certificate. `None` means this is a signature only:
     /// it says who signed the artifact, not how it was built.
     pub provenance: Option<Provenance>,
@@ -329,10 +333,10 @@ pub fn verify(bundle_json: &str, root: &TrustedRoot, expected: &Expected) -> Res
 
     check_identity(&signer.identity, expected)?;
 
-    let provenance = if predicate_type == SLSA_PROVENANCE_V1 {
-        Some(check_slsa(&statement["predicate"], &signer.identity)?)
+    let (provenance, predicate) = if predicate_type == SLSA_PROVENANCE_V1 {
+        (Some(check_slsa(&statement["predicate"], &signer.identity)?), None)
     } else {
-        None
+        (None, Some(statement["predicate"].clone()).filter(|p| !p.is_null()))
     };
 
     Ok(Verified {
@@ -342,6 +346,7 @@ pub fn verify(bundle_json: &str, root: &TrustedRoot, expected: &Expected) -> Res
         signed_at: entry.integrated_time,
         log_index: entry.log_index,
         inclusion_proof_verified: entry.inclusion_proof,
+        predicate,
         provenance,
     })
 }

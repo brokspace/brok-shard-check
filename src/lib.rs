@@ -15,6 +15,7 @@ pub mod inventory;
 pub mod model;
 pub mod outcomes;
 pub mod policy;
+pub mod predicate;
 pub mod report_json;
 pub mod report_text;
 pub mod ruleset;
@@ -22,6 +23,7 @@ pub mod sarif;
 pub mod sbom;
 pub mod skills;
 pub mod treehash;
+pub mod workflows;
 
 use std::path::Path;
 

@@ -111,6 +111,29 @@ enum Command {
     /// Reproduce the Shard Hub's install verdict locally from the public `hub-policy` ruleset.
     /// Exit status: 0 allow, 5 warn, 1 deny, 6 the Hub's verdict in the input is not reproduced, 3 error.
     Policy(attest_cmd::PolicyArgs),
+    /// Print the predicate (`https://brokspace.org/shard-check/v1`) to sign about an artifact: what was checked, what
+    /// the checker said, and the digests of the report and the SBOM it refers to.
+    Predicate {
+        /// The JSON report, as `check --format json` wrote it (the digest is of these exact bytes).
+        #[arg(long)]
+        report: PathBuf,
+        /// The SBOM, as `sbom` wrote it.
+        #[arg(long)]
+        sbom: Option<PathBuf>,
+        /// Write the predicate to this file instead of the standard output.
+        #[arg(long, short)]
+        output: Option<PathBuf>,
+    },
+    /// Lint GitHub Actions workflows for the separation of untrusted pull requests and trusted release workflows: pinned
+    /// actions, minimal permissions, no secrets or signing for pull requests, no `pull_request_target` checkout, no
+    /// script injection. Exit status: 0 clean, 1 findings, 3 error.
+    LintWorkflows {
+        /// Workflow files, or directories holding `*.yml` / `*.yaml` (for example `.github/workflows`).
+        paths: Vec<PathBuf>,
+        /// `text` or `json`.
+        #[arg(long, value_enum, default_value = "text")]
+        format: attest_cmd::Out,
+    },
     /// Print the canonical tree digest of a directory (`tree-v1:sha256:...`).
     Digest {
         /// The directory.
@@ -270,6 +293,15 @@ fn run(command: Command) -> Result<ExitCode, String> {
         }
         Command::VerifyAttestation(args) => attest_cmd::verify(args),
         Command::Policy(args) => attest_cmd::policy(args),
+        Command::Predicate { report, sbom, output } => {
+            let read = |p: &PathBuf| std::fs::read(p).map_err(|e| format!("cannot read {}: {e}", p.display()));
+            let report = read(&report)?;
+            let sbom = sbom.as_ref().map(read).transpose()?;
+            let predicate = brok_shard_check::predicate::build(&report, sbom.as_deref())?;
+            emit(format!("{}\n", serde_json::to_string_pretty(&predicate).expect("serializes")), output.as_ref())?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::LintWorkflows { paths, format } => attest_cmd::lint_workflows(&paths, format),
         Command::Digest { path } => {
             let digest = treehash::hash_dir(&path, &Limits::default()).map_err(|e| e.to_string())?;
             println!("{digest}");

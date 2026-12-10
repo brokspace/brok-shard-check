@@ -18,6 +18,8 @@ Shard Hub epic, [brok#101](https://github.com/brokspace/brok/issues/101).
 | [`docs/skill-validator.md`](docs/skill-validator.md) | `brok-shard-check skill`: the SKILL.md rules, with the limits of its heuristics spelled out |
 | [`docs/report-schema.md`](docs/report-schema.md) | JSON (with a [published schema](schema/report.v1.schema.json)), SARIF and CycloneDX SBOM outputs, and how the schema may change |
 | [`rulesets/baseline.json`](rulesets/baseline.json) | The public, versioned baseline ruleset |
+| [`docs/action.md`](docs/action.md) | The GitHub Action (`action.yml`), the untrusted-PR and trusted-release workflow templates, and `lint-workflows` |
+| [`docs/predicate.md`](docs/predicate.md) | The signed checker predicate `https://brokspace.org/shard-check/v1` and what binds what |
 | [`docs/attestation.md`](docs/attestation.md) | `brok-shard-check verify-attestation`: offline verification of a Sigstore / GitHub attestation against a pinned root, and what passing does not mean |
 | [`docs/hub-policy.md`](docs/hub-policy.md) | `brok-shard-check policy`: the Hub's public installation ruleset reproduced locally, with public vectors |
 | [`docs/adapters.md`](docs/adapters.md) | `brok-shard-check adapters`: Rust, TypeScript and Python tools, pinned, normalized; a missing tool is `not_run` |
