@@ -1,0 +1,21 @@
+name: Idea or feedback
+description: A new rule, an output field or a change to the tree hash format.
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A new rule starts from something that went wrong in a real package. The ruleset is versioned: a rule added or tightened bumps its version, so old verdicts stay reproducible.
+        Ideas are judged against [`SCOPE.md`](https://github.com/brokspace/brok/blob/main/SCOPE.md).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What went wrong or got in the way
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+    validations:
+      required: true

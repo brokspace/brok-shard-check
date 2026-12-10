@@ -1,0 +1,27 @@
+name: Bug
+description: A check gives a wrong result, a report is invalid, or the tool fails.
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A missed finding that could be abused, or a way to make the checker run package code, is a security issue: use the private advisory link instead of this form.
+  - type: input
+    id: version
+    attributes:
+      label: Output of `brok-shard-check --version`
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: The command you ran and its full output
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
