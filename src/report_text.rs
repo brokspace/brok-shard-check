@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use crate::model::{Report, Status, Verdict};
+use crate::model::{Report, Status, SubjectKind};
 
 /// Renders `report` as plain text.
 pub fn render(report: &Report) -> String {
@@ -13,7 +13,9 @@ pub fn render(report: &Report) -> String {
         report.checker.name, report.checker.version, report.ruleset.id, report.ruleset.version, report.ruleset.profile
     );
     let subject = &report.subject;
-    if subject.name.is_none() && subject.version.is_none() {
+    if subject.kind == SubjectKind::Skill {
+        let _ = writeln!(out, "skill:   {}", subject.name.as_deref().unwrap_or("(no valid name)"));
+    } else if subject.name.is_none() && subject.version.is_none() {
         let _ = writeln!(out, "package: manifest not readable");
     } else {
         let _ = writeln!(
@@ -28,10 +30,15 @@ pub fn render(report: &Report) -> String {
     }
     for status in [Status::Failed, Status::Error, Status::NotRun] {
         for finding in report.with_status(status) {
-            let place = finding.location.as_deref().map(|l| format!(" ({l})")).unwrap_or_default();
+            let place = match (&finding.location, finding.line) {
+                (Some(location), Some(line)) => format!(" ({location}:{line})"),
+                (Some(location), None) => format!(" ({location})"),
+                _ => String::new(),
+            };
+            let heuristic = if finding.heuristic { " [heuristic]" } else { "" };
             let _ = writeln!(
                 out,
-                "\n{:<8} {:<8} {}{place}\n         {}",
+                "\n{:<8} {:<8} {}{place}{heuristic}\n         {}",
                 status.as_str(),
                 finding.severity.as_str(),
                 finding.rule_id,
@@ -50,8 +57,9 @@ pub fn render(report: &Report) -> String {
         count(Status::NotApplicable)
     );
     let _ = writeln!(out, "result: {}", report.verdict.as_str());
-    if report.verdict == Verdict::Passed {
-        let _ = writeln!(out, "(passed means no rule matched; it does not mean the shard is safe)");
+    let _ = writeln!(out, "\nWhat this result does not say:");
+    for limit in &report.limitations {
+        let _ = writeln!(out, "  - {limit}");
     }
     out
 }
