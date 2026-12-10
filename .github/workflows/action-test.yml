@@ -1,0 +1,75 @@
+# Tests the action in this repository: it runs on a fixture package, and uploads the SARIF it wrote through GitHub's
+# own upload path, which is what validates it for Code Scanning. It holds no secrets. Pull requests from forks get a
+# read-only token, so the upload is skipped for them.
+name: Action
+
+on:
+  pull_request:
+  push:
+    branches: [staging, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: action-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write # upload the SARIF; a fork's pull request token cannot write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      - name: Run the action on a fixture
+        id: check
+        uses: ./
+        with:
+          path: tests/fixtures/valid-process
+          profile: public-registry
+          output-dir: action-output
+      - name: The outputs are what the action says they are
+        env:
+          VERDICT: ${{ steps.check.outputs.verdict }}
+          REPORT: ${{ steps.check.outputs.report }}
+          PREDICATE: ${{ steps.check.outputs.predicate }}
+          SBOM: ${{ steps.check.outputs.sbom }}
+        run: |
+          set -euo pipefail
+          test "$VERDICT" = passed
+          test -s "$REPORT" && test -s "$PREDICATE" && test -s "$SBOM"
+          python3 -c "import json,sys; p=json.load(open(sys.argv[1])); assert p['verdict']=='passed' and p['report']['digest'].startswith('sha256:') and p['sbom']['digest'].startswith('sha256:') and p['subject']['treeDigest'].startswith('tree-v1:sha256:')" "$PREDICATE"
+      - name: Upload the SARIF through GitHub's code scanning path
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: action-output/report.sarif
+          category: brok-shard-check-fixture
+      - name: Write a package that is not valid
+        run: |
+          mkdir bad-pkg
+          printf '{"name":"Not A Valid Name","version":"1.0.0","entrypoint":"x"}' > bad-pkg/shard.json
+      - name: A failing package fails the step and still writes the reports
+        id: bad
+        uses: ./
+        continue-on-error: true
+        with:
+          path: bad-pkg
+          output-dir: action-bad-output
+      - name: It did fail, and it said so
+        env:
+          OUTCOME: ${{ steps.bad.outcome }}
+          VERDICT: ${{ steps.bad.outputs.verdict }}
+        run: |
+          set -euo pipefail
+          test "$OUTCOME" = failure
+          test "$VERDICT" = failed
+          test -s action-bad-output/report.json

@@ -24,6 +24,9 @@ Rules that must hold:
 ```text
 src/treehash.rs        the canonical tree hash (docs/tree-hash.md)
 src/attest/            offline verification of Sigstore bundles (docs/attestation.md); self-contained, copied into brok
+src/predicate.rs       the predicate the release workflow signs (docs/predicate.md)
+src/workflows.rs       lint of GitHub workflows: untrusted PRs vs trusted releases (docs/action.md)
+action.yml, templates/ the GitHub Action and the workflow templates (docs/action.md)
 src/policy.rs          the Hub installation policy reproduced locally (docs/hub-policy.md)
 src/adapters/          language adapters: pinned external tools, parsers, normalized findings (docs/adapters.md)
 src/checks.rs          the rules for shards; src/skills.rs the skill validator and its heuristics

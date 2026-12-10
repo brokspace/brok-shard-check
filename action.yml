@@ -1,0 +1,132 @@
+name: Brokspace shard check
+description: >-
+  Runs brok-shard-check on a shard or skill and writes the JSON report, SARIF, SBOM and the predicate to sign. Builds the
+  checker from this action's own source with `cargo build --locked`, so the version you pin is the version that runs.
+author: Brokspace
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: The shard or skill directory, relative to the workspace.
+    default: "."
+  kind:
+    description: "`shard` (shard.json) or `skill` (SKILL.md)."
+    default: shard
+  profile:
+    description: "`default` or `public-registry`."
+    default: public-registry
+  adapters:
+    description: >-
+      Also run the language adapters: `rust`, `typescript`, `python` or `none`. The tools must already be installed at the
+      versions of rulesets/tools.json; a missing or different one makes its control `not_run`.
+    default: none
+  allow-execute:
+    description: >-
+      Let the adapters run tools that execute the package's code (build scripts, tests, lint configuration). Only in a job
+      that is isolated and holds no secrets. Never for pull requests from forks with secrets in scope.
+    default: "false"
+  artifact-digest:
+    description: "`sha256:<hex>` of the published artifact, repeated in the report. Not verified here."
+    default: ""
+  output-dir:
+    description: Directory, relative to the workspace, where the files are written.
+    default: shard-check-output
+  fail-on:
+    description: "`not-passed` (default: failed, error or not run fail the step), `failed` (only a failed control) or `never`."
+    default: not-passed
+
+outputs:
+  verdict:
+    description: "`passed`, `failed`, `error` or `not_run`: the worst of the check and, if run, the adapters."
+    value: ${{ steps.run.outputs.verdict }}
+  report:
+    description: Path of the JSON report.
+    value: ${{ steps.run.outputs.report }}
+  sarif:
+    description: Path of the SARIF report.
+    value: ${{ steps.run.outputs.sarif }}
+  sbom:
+    description: Path of the CycloneDX SBOM (shards only).
+    value: ${{ steps.run.outputs.sbom }}
+  predicate:
+    description: Path of the predicate to sign (type https://brokspace.org/shard-check/v1).
+    value: ${{ steps.run.outputs.predicate }}
+  tree-digest:
+    description: The tree-v1 digest of the package.
+    value: ${{ steps.run.outputs.tree_digest }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build the checker
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        TARGET_DIR: ${{ runner.temp }}/brok-shard-check-target
+      run: |
+        set -euo pipefail
+        command -v cargo >/dev/null || { echo "::error::cargo is not installed on this runner; install a Rust toolchain before this step"; exit 3; }
+        cargo build --release --locked --quiet --manifest-path "$ACTION_PATH/Cargo.toml" --target-dir "$TARGET_DIR"
+        echo "BROK_SHARD_CHECK=$TARGET_DIR/release/brok-shard-check" >> "$GITHUB_ENV"
+
+    - name: Check
+      id: run
+      shell: bash
+      env:
+        IN_PATH: ${{ inputs.path }}
+        IN_KIND: ${{ inputs.kind }}
+        IN_PROFILE: ${{ inputs.profile }}
+        IN_ADAPTERS: ${{ inputs.adapters }}
+        IN_EXECUTE: ${{ inputs.allow-execute }}
+        IN_DIGEST: ${{ inputs.artifact-digest }}
+        IN_OUT: ${{ inputs.output-dir }}
+        IN_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        set -uo pipefail
+        # Inputs reach this script only as environment variables, never interpolated into it.
+        case "$IN_KIND" in shard) sub=check ;; skill) sub=skill ;; *) echo "::error::kind must be shard or skill"; exit 2 ;; esac
+        case "$IN_OUT" in /*|*..*) echo "::error::output-dir must be a relative path inside the workspace"; exit 2 ;; esac
+        out="$GITHUB_WORKSPACE/$IN_OUT"; mkdir -p "$out"
+        facts=(--repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA")
+        [ "${GITHUB_REF_TYPE:-}" = tag ] && facts+=(--tag "$GITHUB_REF_NAME")
+        [ -n "$IN_DIGEST" ] && facts+=(--artifact-digest "$IN_DIGEST")
+        pkg="$GITHUB_WORKSPACE/$IN_PATH"
+        worst=0
+        note() { [ "$1" -eq 2 ] && { echo "::error::brok-shard-check: usage error"; exit 2; }; code=$1; rank=0
+          case $code in 0) rank=0;; 1) rank=3;; 3) rank=2;; 4) rank=1;; *) rank=2;; esac
+          [ $rank -gt $worst ] && worst=$rank; return 0; }
+        "$BROK_SHARD_CHECK" "$sub" "$pkg" --profile "$IN_PROFILE" --format json  -o "$out/report.json"  "${facts[@]}"; note $?
+        "$BROK_SHARD_CHECK" "$sub" "$pkg" --profile "$IN_PROFILE" --format sarif -o "$out/report.sarif" "${facts[@]}"; note $?
+        sbom=""
+        if [ "$sub" = check ]; then
+          "$BROK_SHARD_CHECK" sbom "$pkg" -o "$out/sbom.cdx.json" "${facts[@]}" || { echo "::error::SBOM failed"; exit 3; }
+          sbom="$out/sbom.cdx.json"
+        fi
+        if [ -n "$sbom" ]; then pred_args=(--sbom "$sbom"); else pred_args=(); fi
+        "$BROK_SHARD_CHECK" predicate --report "$out/report.json" "${pred_args[@]}" -o "$out/predicate.json" || { echo "::error::predicate failed"; exit 3; }
+        if [ "${IN_ADAPTERS}" != none ] && [ -n "$IN_ADAPTERS" ]; then
+          ad=(adapters "$pkg" --language "$IN_ADAPTERS")
+          [ "$IN_PROFILE" = public-registry ] && ad+=(--public-registry)
+          [ "$IN_EXECUTE" = true ] && ad+=(--allow-execute)
+          "$BROK_SHARD_CHECK" "${ad[@]}" --format json  -o "$out/adapters-report.json"  "${facts[@]}"; note $?
+          "$BROK_SHARD_CHECK" "${ad[@]}" --format sarif -o "$out/adapters-report.sarif" "${facts[@]}"; note $?
+        fi
+        words=(passed not_run error failed)
+        verdict=${words[$worst]}
+        tree=$("$BROK_SHARD_CHECK" digest "$pkg" 2>/dev/null || true)
+        {
+          echo "verdict=$verdict"
+          echo "report=$out/report.json"
+          echo "sarif=$out/report.sarif"
+          echo "sbom=$sbom"
+          echo "predicate=$out/predicate.json"
+          echo "tree_digest=$tree"
+        } >> "$GITHUB_OUTPUT"
+        echo "brok-shard-check: $verdict (reports in $IN_OUT)"
+        case "$IN_FAIL_ON" in
+          never) exit 0 ;;
+          failed) [ "$verdict" = failed ] && exit 1 || exit 0 ;;
+          *) [ "$verdict" = passed ] || exit 1 ;;
+        esac

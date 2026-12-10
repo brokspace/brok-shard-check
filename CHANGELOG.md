@@ -8,6 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- The GitHub Action (`action.yml` at the repository root, `uses: brokspace/brok-shard-check@<sha>`): builds the checker from its
+  own pinned source, runs the check (and optionally the adapters), writes the JSON report, SARIF, SBOM and the predicate, and
+  fails the step on anything but a pass. Workflow templates for the two sides of certification: `templates/shard-check.yml`
+  (untrusted pull requests: read-only token, no secrets, no signing) and `templates/release.yml` (a tag only: artifact, SLSA
+  provenance, the checker predicate and the SBOM, signed keyless). `brok-shard-check lint-workflows` checks workflows against
+  that split (pinned actions, minimal permissions, no secrets or signing for pull requests, no `pull_request_target` checkout,
+  no script injection, timeouts); `brok-shard-check predicate` writes the signed predicate
+  `https://brokspace.org/shard-check/v1`; `verify-attestation` returns a non-SLSA predicate after verifying it. A test workflow
+  runs the action on a fixture and uploads its SARIF through GitHub's code scanning path
+  (`docs/action.md`, `docs/predicate.md`, [brok#93](https://github.com/brokspace/brok/issues/93)).
 - `brok-shard-check verify-attestation`: offline verification of a Sigstore bundle (a GitHub Artifact Attestation or a
   `cosign attest` bundle) against a pinned trust root. It checks the certificate chain, that the certificate was valid when
   the transparency log recorded the signature (signed entry timestamp, inclusion proof and checkpoint), the DSSE signature,
