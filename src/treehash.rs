@@ -388,7 +388,7 @@ fn walk(dir: &Path, prefix: &str, builder: &mut Builder, depth: usize) -> Result
 }
 
 /// Symbolic links, and on Windows every reparse point (junctions included).
-fn is_link(meta: &std::fs::Metadata) -> bool {
+pub(crate) fn is_link(meta: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;

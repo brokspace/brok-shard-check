@@ -1,0 +1,398 @@
+{
+  "id": "brokspace-baseline",
+  "version": "1.0.0",
+  "description": "The public baseline ruleset of brok-shard-check for shards. A rule added, removed or changed in what it accepts bumps the version: results are reproducible per ruleset version.",
+  "profiles": {
+    "default": "Is this a valid, safe-to-read shard package? Structure, manifest, consistency.",
+    "public-registry": "The default rules plus what the public registry asks of a package: least privilege with a rationale, a license, a repository and an executable inside the package."
+  },
+  "rules": [
+    {
+      "id": "pkg.limits",
+      "title": "The package is within the size limits",
+      "severity": "medium",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "The checker reads untrusted input and refuses a package larger than its limits instead of reading it all.",
+      "remediation": "Ship fewer or smaller files: leave build output, caches and test data out of the package."
+    },
+    {
+      "id": "pkg.path-names",
+      "title": "Every path is portable UTF-8 without control characters",
+      "severity": "medium",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "A path that is not valid UTF-8, has a backslash or a control character cannot be hashed or extracted the same way on every system.",
+      "remediation": "Rename the file."
+    },
+    {
+      "id": "pkg.symlink",
+      "title": "The package holds no symbolic links",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "A link points outside the package. Installers never follow links, so a shard with one cannot be installed, and a followed link could read files of the machine.",
+      "remediation": "Replace the link with a copy of the file."
+    },
+    {
+      "id": "pkg.special-file",
+      "title": "The package holds only files and directories",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Devices, sockets and FIFOs are not part of a package.",
+      "remediation": "Remove the entry."
+    },
+    {
+      "id": "pkg.case-collision",
+      "title": "No two paths differ only in letter case",
+      "severity": "medium",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "macOS and Windows file systems treat them as one file, so the package unpacks differently there.",
+      "remediation": "Rename one of the files."
+    },
+    {
+      "id": "manifest.present",
+      "title": "shard.json is a regular file at the root",
+      "severity": "critical",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Every shard is described by its manifest; without it nothing else can be checked.",
+      "remediation": "Add a shard.json at the root of the package."
+    },
+    {
+      "id": "manifest.size",
+      "title": "shard.json is not larger than 256 KiB",
+      "severity": "medium",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "A manifest is a short description, not data.",
+      "remediation": "Move content out of shard.json."
+    },
+    {
+      "id": "manifest.json",
+      "title": "shard.json is valid JSON",
+      "severity": "critical",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Malformed JSON cannot be read by any consumer.",
+      "remediation": "Fix the syntax error at the position given."
+    },
+    {
+      "id": "manifest.unknown-field",
+      "title": "shard.json has only known fields",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "brok refuses a manifest with a field it does not know, so the shard would not install.",
+      "remediation": "Remove or rename the field; see shard.schema.json."
+    },
+    {
+      "id": "manifest.schema",
+      "title": "shard.json matches the manifest schema",
+      "severity": "critical",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "A missing or mistyped field makes the manifest unreadable.",
+      "remediation": "Fix the field named in the message; see shard.schema.json."
+    },
+    {
+      "id": "manifest.version",
+      "title": "version is a valid SemVer version",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Updates and the registry order versions with SemVer.",
+      "remediation": "Write a version such as 1.2.3 or 1.2.3-rc.1."
+    },
+    {
+      "id": "manifest.name",
+      "title": "name follows the naming rule",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Names are lowercase letters, digits and dashes, 2 to 64 characters, starting with a letter.",
+      "remediation": "Rename the shard."
+    },
+    {
+      "id": "manifest.entrypoint",
+      "title": "entrypoint, skills and the fields that depend on them are consistent",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "A shard needs an entrypoint, skills or both, and only one with an entrypoint can use build, releases or topics.",
+      "remediation": "Add the missing field or remove the one that does not apply."
+    },
+    {
+      "id": "manifest.paths",
+      "title": "Every path in the manifest is relative and stays inside the package",
+      "severity": "critical",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "An absolute path or `..` lets a manifest point outside the package.",
+      "remediation": "Use a relative path without `..`."
+    },
+    {
+      "id": "manifest.permissions",
+      "title": "Permissions are well formed",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Process names, environment variables and filesystem paths must have the documented shape; the reserved BROK_ prefix is not available to shards.",
+      "remediation": "Fix the permission named in the message."
+    },
+    {
+      "id": "manifest.topics",
+      "title": "Topic permissions respect the reserved namespaces",
+      "severity": "critical",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Only brok publishes to the system: namespace.",
+      "remediation": "Publish to your own namespace."
+    },
+    {
+      "id": "manifest.build",
+      "title": "build and releases are well formed",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "A build command must not be empty; a release needs an https URL and a 64 hex character SHA-256.",
+      "remediation": "Fix the build or releases entry named in the message."
+    },
+    {
+      "id": "manifest.secrets",
+      "title": "permissions.secrets names are valid",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Secrets are named in the local store of the user; a name outside the allowed shape can never be granted.",
+      "remediation": "Use 1 to 128 letters, digits, `_`, `-` or `.`."
+    },
+    {
+      "id": "manifest.other",
+      "title": "Any other manifest rule of brok-sdk",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "The authoritative manifest validation of brok-sdk reported a rule this ruleset has no dedicated id for.",
+      "remediation": "Fix the problem named in the message."
+    },
+    {
+      "id": "entrypoint.available",
+      "title": "The entrypoint exists in the package or is produced by build or releases",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "A shard with an entrypoint that nothing provides cannot start. The public registry installs prebuilt packages and never builds, so there it must be in the package.",
+      "remediation": "Include the executable in the package, or declare how it is built."
+    },
+    {
+      "id": "entrypoint.in-package",
+      "title": "The entrypoint is in the package of a public registry package",
+      "severity": "high",
+      "profiles": [
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Packages from the public registry are installed as they are: brok does not run a build or download extra files for them.",
+      "remediation": "Ship the built executable (or the script) inside the package."
+    },
+    {
+      "id": "build.shell",
+      "title": "build.command does not go through a shell",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "`sh -c` and similar run a string as code: what the user approves is not what is checked. The checker itself never runs build.command.",
+      "remediation": "Write the program and its arguments as a list."
+    },
+    {
+      "id": "skills.directory",
+      "title": "Declared skill directories exist and hold skills",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "A skills entry that points to nothing, or to a folder without SKILL.md, installs nothing.",
+      "remediation": "Create skills/<name>/SKILL.md or remove the entry."
+    },
+    {
+      "id": "platform.targets",
+      "title": "releases keys name known platforms",
+      "severity": "medium",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "A key such as linux-x64 never matches the platform name brok uses (linux-x86_64), so the release is never selected.",
+      "remediation": "Use <os>-<arch>, for example linux-x86_64, macos-aarch64 or windows-x86_64."
+    },
+    {
+      "id": "perm.unused",
+      "title": "A shard without a process declares no process permissions",
+      "severity": "medium",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Skill-only shards run no process: permissions, topics and a runtime they declare are never used, and only mislead the person approving them.",
+      "remediation": "Remove the permissions, or add an entrypoint."
+    },
+    {
+      "id": "perm.fs-write-root",
+      "title": "The shard does not ask to write the whole workspace",
+      "severity": "high",
+      "profiles": [
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Least privilege: write access to the root of the workspace covers every file in it.",
+      "remediation": "Name the directories the shard writes to."
+    },
+    {
+      "id": "perm.process-shell",
+      "title": "The shard does not ask to run a shell",
+      "severity": "high",
+      "profiles": [
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "A shell interpreter runs arbitrary strings: it makes the list of programs the user approves meaningless.",
+      "remediation": "Ask for the specific programs the shard runs."
+    },
+    {
+      "id": "perm.subscribe-all",
+      "title": "The shard does not subscribe to every topic",
+      "severity": "medium",
+      "profiles": [
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Subscribing to `*` reads every event of the workspace.",
+      "remediation": "Subscribe to the topics the shard handles."
+    },
+    {
+      "id": "perm.rationale",
+      "title": "Sensitive permissions are explained in `purpose`",
+      "severity": "medium",
+      "profiles": [
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Network, programs, environment variables, secrets and writes are explained in a sentence, so a person can judge them.",
+      "remediation": "Add a `purpose` saying why the shard needs them."
+    },
+    {
+      "id": "meta.description",
+      "title": "The manifest has a description",
+      "severity": "low",
+      "profiles": [
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "The catalog and the install prompt show it.",
+      "remediation": "Add a one line `description`."
+    },
+    {
+      "id": "meta.license",
+      "title": "The manifest names a license",
+      "severity": "medium",
+      "profiles": [
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Users need to know the terms of what they install.",
+      "remediation": "Add an SPDX `license` expression such as MIT OR Apache-2.0."
+    },
+    {
+      "id": "meta.repository",
+      "title": "The manifest links an https repository",
+      "severity": "medium",
+      "profiles": [
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Source and provenance checks start from the repository.",
+      "remediation": "Add `repository` with an https URL."
+    },
+    {
+      "id": "meta.brok",
+      "title": "The manifest declares the brok versions it works with",
+      "severity": "low",
+      "profiles": [
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Update and install decisions need a compatibility range.",
+      "remediation": "Add `brok`, for example \">=0.26, <1.0\"."
+    }
+  ]
+}
