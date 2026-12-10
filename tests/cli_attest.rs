@@ -169,3 +169,44 @@ fn policy_observed_digest_swap_is_denied() {
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stdout).contains("digest_changed"));
 }
+
+#[test]
+fn lint_workflows_exits_one_on_findings_and_zero_when_clean() {
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::write(
+        tmp.path().join("bad.yml"),
+        "on: pull_request_target\njobs:\n  a:\n    runs-on: x\n    steps:\n      - uses: actions/checkout@v4\n",
+    )
+    .unwrap();
+    let out = run(&["lint-workflows", &tmp.path().display().to_string()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("wf.pr-target"));
+    let clean = tempfile::tempdir().unwrap();
+    std::fs::write(clean.path().join("ok.yml"), "on: push\npermissions:\n  contents: read\njobs:\n  a:\n    runs-on: x\n    timeout-minutes: 1\n    steps:\n      - run: true\n").unwrap();
+    assert_eq!(
+        run(&["lint-workflows", &clean.path().display().to_string(), "--format", "json"]).status.code(),
+        Some(0)
+    );
+    assert_eq!(run(&["lint-workflows"]).status.code(), Some(3));
+}
+
+#[test]
+fn predicate_binds_the_report_and_the_sbom_by_digest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pkg = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/valid-process").display().to_string();
+    let report = tmp.path().join("report.json");
+    let sbom = tmp.path().join("sbom.json");
+    assert_eq!(run(&["check", &pkg, "--format", "json", "-o", &report.display().to_string()]).status.code(), Some(0));
+    assert_eq!(run(&["sbom", &pkg, "-o", &sbom.display().to_string()]).status.code(), Some(0));
+    let out = run(&["predicate", "--report", &report.display().to_string(), "--sbom", &sbom.display().to_string()]);
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    let p: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(p["verdict"], "passed");
+    assert_eq!(p["checker"]["name"], "brok-shard-check");
+    assert_eq!(p["ruleset"]["id"], "brokspace-baseline");
+    assert!(p["subject"]["treeDigest"].as_str().unwrap().starts_with("tree-v1:sha256:"));
+    let bytes = std::fs::read(&report).unwrap();
+    assert_eq!(p["report"]["digest"], brok_shard_check::predicate::digest_of(&bytes));
+    assert_eq!(p["sbom"]["format"], "CycloneDX");
+    assert_ne!(run(&["predicate", "--report", "/nonexistent"]).status.code(), Some(0));
+}

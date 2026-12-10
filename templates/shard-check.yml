@@ -1,0 +1,39 @@
+# Untrusted analysis: runs on pull requests, including from forks. It has no secrets, a read-only token, never uses
+# pull_request_target and signs nothing. It tells reviewers what the checker found; it certifies nothing. Certification
+# happens only in release.yml, on a tag.
+name: Shard check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shard-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: brokspace/brok-shard-check@0000000000000000000000000000000000000000 # replace with the commit of brok-shard-check you reviewed
+        id: check
+        with:
+          path: .
+          profile: public-registry
+          # Language adapters run tools that execute the package's code only with allow-execute. Leave it off for
+          # pull requests from forks.
+          adapters: none
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shard-check
+          path: shard-check-output
+          retention-days: 14

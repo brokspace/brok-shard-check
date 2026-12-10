@@ -269,3 +269,51 @@ pub fn policy(args: PolicyArgs) -> Result<ExitCode, String> {
         (_, Decision::Deny) => 1,
     }))
 }
+
+/// `lint-workflows`. Exit status: 0 clean, 1 findings, 3 an error.
+pub fn lint_workflows(paths: &[PathBuf], format: Out) -> Result<ExitCode, String> {
+    let mut files = Vec::new();
+    for path in paths {
+        if path.is_dir() {
+            let mut entries: Vec<PathBuf> = std::fs::read_dir(path)
+                .map_err(|e| format!("cannot read {}: {e}", path.display()))?
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "yml" || x == "yaml"))
+                .collect();
+            entries.sort();
+            files.extend(entries);
+        } else {
+            files.push(path.clone());
+        }
+    }
+    if files.is_empty() {
+        return Err("no workflow files given".into());
+    }
+    let mut findings = Vec::new();
+    for file in &files {
+        let text = String::from_utf8(read_limited(file, 1024 * 1024)?)
+            .map_err(|_| format!("{} is not UTF-8", file.display()))?;
+        let name = file.file_name().map_or_else(|| file.display().to_string(), |n| n.to_string_lossy().into_owned());
+        findings.extend(brok_shard_check::workflows::lint(&name, &text));
+    }
+    match format {
+        Out::Json => println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({ "files": files.len(), "findings": findings })).expect("serializes")
+        ),
+        Out::Text => {
+            for f in &findings {
+                println!(
+                    "{} {}{}: {}",
+                    f.rule,
+                    f.file,
+                    f.job.as_ref().map(|j| format!(" (job {j})")).unwrap_or_default(),
+                    f.message
+                );
+            }
+            println!("{} workflow file(s), {} finding(s)", files.len(), findings.len());
+        }
+    }
+    Ok(ExitCode::from(u8::from(!findings.is_empty())))
+}
