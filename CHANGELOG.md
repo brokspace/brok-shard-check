@@ -24,3 +24,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   `public-registry` profile, least privilege with a rationale and catalog metadata. Reports name the checker and
   ruleset versions and hold no local path, so the same input gives the same result. The package is only read:
   `build.command` and the entrypoint are never run ([brok#88](https://github.com/brokspace/brok/issues/88)).
+- Report outputs: `check --format json` (schema 1.0, published as `schema/report.v1.schema.json`, field names and values as the Hub
+  accepts evidence, with the checker and ruleset versions, tree and artifact digests, repository, commit and tag, and
+  `limitations` in every report), `check --format sarif` (SARIF 2.1.0 for Code Scanning) and `sbom` (CycloneDX 1.6
+  JSON, deterministic, with the dependency list declared `incomplete` until the language adapters exist), plus
+  `--output`. Evolution rules for the schema are in `docs/report-schema.md`; the SBOM format is proposed in
+  `docs/adr/0001-sbom-format.md` ([brok#92](https://github.com/brokspace/brok/issues/92)).

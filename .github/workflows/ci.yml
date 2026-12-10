@@ -46,3 +46,30 @@ jobs:
         with:
           node-version: 22
       - run: node vectors/verify.mjs
+
+  # Real reports against the official schemas (a complete validator, not the one of the test suite). Not a required
+  # check: it needs the network.
+  schemas:
+    name: report schemas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: pip install check-jsonschema
+      - name: Produce reports
+        run: |
+          cargo build --locked
+          bin=target/debug/brok-shard-check
+          mkdir out
+          $bin check tests/fixtures/valid-process --profile public-registry --format json -o out/report.json
+          $bin check tests/fixtures/valid-process --profile public-registry --format sarif -o out/report.sarif
+          $bin sbom tests/fixtures/valid-process -o out/bom.json
+          mkdir bad && echo '{"name":"Bad","version":"1.0","entrypoint":"../x"}' > bad/shard.json
+          $bin check bad --format json -o out/bad.json || test $? -eq 1
+          $bin check bad --format sarif -o out/bad.sarif || test $? -eq 1
+      - name: Validate
+        run: |
+          check-jsonschema --schemafile schema/report.v1.schema.json out/report.json out/bad.json
+          check-jsonschema --schemafile https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json out/report.sarif out/bad.sarif
+          check-jsonschema --schemafile https://raw.githubusercontent.com/CycloneDX/specification/1.6/schema/bom-1.6.schema.json out/bom.json
