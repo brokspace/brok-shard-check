@@ -20,6 +20,7 @@ Shard Hub epic, [brok#101](https://github.com/brokspace/brok/issues/101).
 | [`rulesets/baseline.json`](rulesets/baseline.json) | The public, versioned baseline ruleset |
 | [`docs/attestation.md`](docs/attestation.md) | `brok-shard-check verify-attestation`: offline verification of a Sigstore / GitHub attestation against a pinned root, and what passing does not mean |
 | [`docs/hub-policy.md`](docs/hub-policy.md) | `brok-shard-check policy`: the Hub's public installation ruleset reproduced locally, with public vectors |
+| [`docs/adapters.md`](docs/adapters.md) | `brok-shard-check adapters`: Rust, TypeScript and Python tools, pinned, normalized; a missing tool is `not_run` |
 | [`docs/tree-hash.md`](docs/tree-hash.md) | The canonical tree hash `tree-v1`: specification, and [test vectors](vectors/tree-hash-v1.json) that Rust and an independent Node implementation both pass |
 
 ```sh
@@ -30,6 +31,7 @@ brok-shard-check skill ./skills/my-skill
 brok-shard-check digest ./my-shard
 brok-shard-check verify-attestation --bundle b.sigstore.json --artifact ./bin --repository owner/repo
 brok-shard-check policy --input install.json
+brok-shard-check adapters ./my-shard --public-registry
 ```
 
 `brok_shard_check::treehash::hash_dir(path, &Limits::default())` returns the digest of a directory

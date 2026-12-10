@@ -1,0 +1,18 @@
+{
+  "id": "brokspace-adapter-tools",
+  "version": "1.0.0",
+  "description": "The external tools the adapters run and the version each must have. A tool at another version is not run: its control is `not_run`. An `exact` pin is a version string; `min` accepts that version or a newer one (for toolchains that come with the platform). `sha256` optionally pins the executable file per platform (`linux-x86_64`, `macos-aarch64`, ...); when a digest is listed for this platform and the file differs, the tool is not run. Registry installs (pip, npm, cargo) are pinned by version here and verified by the registry's own integrity; installing from a release archive with a checksum is what lets a digest be pinned.",
+  "tools": {
+    "cargo": {"program": "cargo", "prefixArgs": [], "versionArgs": ["--version"], "pin": {"min": "1.85.0"}},
+    "cargo-clippy": {"program": "cargo", "prefixArgs": ["clippy"], "versionArgs": ["clippy", "--version"], "pin": {"min": "0.1.85"}},
+    "cargo-audit": {"program": "cargo", "prefixArgs": ["audit"], "versionArgs": ["audit", "--version"], "pin": {"exact": "0.23.0"}},
+    "tsc": {"program": "tsc", "prefixArgs": [], "versionArgs": ["--version"], "pin": {"exact": "7.0.2"}},
+    "eslint": {"program": "eslint", "prefixArgs": [], "versionArgs": ["--version"], "pin": {"exact": "10.16.0"}},
+    "npm": {"program": "npm", "prefixArgs": [], "versionArgs": ["--version"], "pin": {"min": "10.0.0"}},
+    "ruff": {"program": "ruff", "prefixArgs": [], "versionArgs": ["--version"], "pin": {"exact": "0.17.7"}},
+    "bandit": {"program": "bandit", "prefixArgs": [], "versionArgs": ["--version"], "pin": {"exact": "1.9.4"}},
+    "pip-audit": {"program": "pip-audit", "prefixArgs": [], "versionArgs": ["--version"], "pin": {"exact": "2.10.1"}},
+    "pytest": {"program": "python3", "prefixArgs": ["-m", "pytest"], "versionArgs": ["-m", "pytest", "--version"], "pin": {"min": "8.0.0"}},
+    "gitleaks": {"program": "gitleaks", "prefixArgs": [], "versionArgs": ["version"], "pin": {"exact": "8.30.1"}}
+  }
+}

@@ -7,8 +7,9 @@ epic brokspace/brok#101).
 
 Rules that must hold:
 
-- **No code of the checked package is ever executed.** `build.command`, install scripts and entrypoints are read, never
-  run. A new check that needs a tool runs a pinned program without a shell, and reports `not_run` when it is missing.
+- **No code of the checked package is ever executed** by `check`, `skill` and `sbom`. `build.command`, install scripts and
+  entrypoints are read, never run. The one exception is `adapters --allow-execute` (build scripts, tests, lint
+  configuration), off by default and meant for an isolated CI job; never add execution anywhere else. A new check that needs a tool runs a pinned program without a shell, and reports `not_run` when it is missing.
 - **Deterministic.** The same input, checker version and ruleset version give the same result. No clock, network or
   environment in a deterministic control.
 - **`passed` is never stronger than what ran.** A mandatory control that is `failed`, `not_run` or `error` can never
@@ -24,43 +25,6 @@ Rules that must hold:
 src/treehash.rs        the canonical tree hash (docs/tree-hash.md)
 src/attest/            offline verification of Sigstore bundles (docs/attestation.md); self-contained, copied into brok
 src/policy.rs          the Hub installation policy reproduced locally (docs/hub-policy.md)
+src/adapters/          language adapters: pinned external tools, parsers, normalized findings (docs/adapters.md)
 src/checks.rs          the rules for shards; src/skills.rs the skill validator and its heuristics
-rulesets/              the public rulesets (data): baseline.json for shards, skills.json for skills, hub-policy.json (the Hub's)
-schema/                the JSON report schema
-tests/skill-fixtures/    benign and malicious skills with expected findings
-vectors/               cross-implementation test vectors and the independent Node check (vectors/verify.mjs)
-tests/                 integration tests, including the vectors against the Rust implementation
-docs/                  specifications
-```
-
-The vectors file is append-only for a format version. To add a vector, add it to the file without `expect`, run
-`BROK_TREE_VECTORS_DIGESTS=digests.json cargo test --test tree_hash_vectors` (it writes the digests the Rust code
-computes), copy the new `expect` in, and confirm `node vectors/verify.mjs` agrees: the Node script is the independent
-check, so never take an expectation from one implementation only.
-
-## Build and test
-
-```sh
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-node vectors/verify.mjs
-```
-
-## Conventions
-
-- Commit messages and PR titles follow Conventional Commits. End commits made with an agent with a `Co-Authored-By:`
-  trailer.
-- No em-dashes in prose. Public items have doc comments.
-- Every user-visible change goes under `Unreleased` in `CHANGELOG.md`.
-
-## Git workflow
-
-Every change reaches `main` through `staging`, the default branch:
-
-```text
-your branch --PR, squash--> staging --release PR, merge commit--> main --> tag
-```
-
-Branch from `origin/staging`, open the PR against `staging`, turn on auto-merge (`gh pr merge --auto --squash`). Never
-push to `staging` or `main`, and never merge with `--admin`.
+rulesets/              the public rulesets (data): baseline.json for shards, skills.json for skills, hub-policy.json (the Hub's), adapters.json (controls of the language adapters) and tools.json (their tool pins)

@@ -21,6 +21,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   an exit status that says when the Hub's own verdict is not reproduced, and `--attestation-result` to replace the Hub's
   claim about signature and provenance with a local verification (`docs/hub-policy.md`,
   [brok#94](https://github.com/brokspace/brok/issues/94)).
+- `brok-shard-check adapters`: language adapters for Rust (cargo check, Clippy, cargo-audit, tests), TypeScript (tsc, ESLint,
+  npm audit, tests) and Python (Ruff, Bandit, pip-audit, pytest), plus Gitleaks and, for `--public-registry`, lockfile and
+  install-time script rules (ruleset `brokspace-adapters` 1.0.0). Tools come from a pinned table (`rulesets/tools.json`: exact
+  version, optional per-platform digest), start without a shell in a scrubbed environment with time and output limits, and
+  their findings get stable ids (`<control>.<tool rule>`). A missing, unpinned or not-allowed tool makes its control
+  `not_run`, never `passed`; tools that run package code need `--allow-execute` and belong in isolated CI
+  (`docs/adapters.md`, [brok#91](https://github.com/brokspace/brok/issues/91)).
 - The repository: the shared Brokspace branch flow, PR policy and CI. Work is tracked in the Shard Hub epic
   ([brok#101](https://github.com/brokspace/brok/issues/101)).
 - The canonical tree hash, format `tree-v1` (`brok_shard_check::treehash`): a digest of the files of a directory

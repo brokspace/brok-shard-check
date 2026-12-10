@@ -58,6 +58,43 @@ enum Command {
         #[command(flatten)]
         provenance: Facts,
     },
+    /// Run the language adapters (Rust, TypeScript, Python): pinned external tools, normalized findings. A tool that is
+    /// missing or not at its pinned version makes its control `not_run`. Tools that run code of the package (build
+    /// scripts, tests, lint configuration) run only with --allow-execute: use it in an isolated CI job only.
+    /// Exit status as `check`.
+    Adapters {
+        /// The package directory.
+        path: PathBuf,
+        /// `rust`, `typescript` or `python`; detected from the project files when left out.
+        #[arg(long)]
+        language: Option<String>,
+        /// Also the controls the public registry asks (lockfiles, install-time scripts).
+        #[arg(long)]
+        public_registry: bool,
+        /// Run the tools that execute code of the package. Never on a machine with secrets.
+        #[arg(long)]
+        allow_execute: bool,
+        /// Use this executable for a tool of the table, `id=/absolute/path` (its version is still checked).
+        #[arg(long = "tool", value_name = "ID=PATH")]
+        tools: Vec<String>,
+        /// A table of tool pins to use instead of the bundled one (a file you control, never one from the package).
+        #[arg(long)]
+        pins: Option<PathBuf>,
+        /// Seconds each tool may run.
+        #[arg(long, default_value_t = 600)]
+        timeout: u64,
+        /// An environment variable to pass to the tools besides the few they need (`NAME`, read from this process).
+        #[arg(long = "pass-env", value_name = "NAME")]
+        pass_env: Vec<String>,
+        /// `text`, `json` or `sarif`.
+        #[arg(long, value_enum, default_value = "text")]
+        format: Format,
+        /// Write the report to this file instead of the standard output.
+        #[arg(long, short)]
+        output: Option<PathBuf>,
+        #[command(flatten)]
+        provenance: Facts,
+    },
     /// Print the software bill of materials of a shard (CycloneDX 1.6 JSON).
     Sbom {
         /// The shard directory.
@@ -82,8 +119,12 @@ enum Command {
     /// List the rules of a profile.
     Rules {
         /// List the rules for skills instead of shards.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "adapters")]
         skills: bool,
+        /// List the controls of the language adapters instead (profiles `rust`, `typescript`, `python`, each also
+        /// `-public-registry`).
+        #[arg(long)]
+        adapters: bool,
         /// The profile.
         #[arg(long, default_value = PROFILE_DEFAULT)]
         profile: String,
@@ -173,6 +214,47 @@ fn run(command: Command) -> Result<ExitCode, String> {
             let report = brok_shard_check::skills::check_skill(&path, &options).map_err(|e| e.to_string())?;
             finish(&report, format, output.as_ref())
         }
+        Command::Adapters {
+            path,
+            language,
+            public_registry,
+            allow_execute,
+            tools,
+            pins,
+            timeout,
+            pass_env,
+            format,
+            output,
+            provenance,
+        } => {
+            use brok_shard_check::adapters::{self, AdapterOptions, Language, run::Tools};
+            let language = match language {
+                Some(name) => Language::parse(&name)
+                    .ok_or_else(|| format!("unknown language `{name}`: use rust, typescript or python"))?,
+                None => Language::detect(&path)?,
+            };
+            let mut options = AdapterOptions::new(language);
+            options.public_registry = public_registry;
+            options.allow_execute = allow_execute;
+            options.timeout = std::time::Duration::from_secs(timeout.clamp(1, 3600));
+            options.base = Options { provenance: provenance.into(), ..Options::default() };
+            for tool in tools {
+                let (id, path) = tool.split_once('=').ok_or_else(|| format!("--tool `{tool}` is not ID=PATH"))?;
+                options.tool_paths.insert(id.to_owned(), PathBuf::from(path));
+            }
+            if let Some(file) = pins {
+                let text =
+                    std::fs::read_to_string(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+                options.tools = Some(Tools::from_json(&text).map_err(|e| format!("{}: {e}", file.display()))?);
+            }
+            for name in pass_env {
+                if let Ok(value) = std::env::var(&name) {
+                    options.env.push((name, value));
+                }
+            }
+            let report = adapters::analyze(&path, &options).map_err(|e| e.to_string())?;
+            finish(&report, format, output.as_ref())
+        }
         Command::Sbom { path, output, provenance } => {
             let options = Options { provenance: provenance.into(), ..Options::default() };
             let analysis = analyze(&path, &options).map_err(|e| e.to_string())?;
@@ -193,8 +275,14 @@ fn run(command: Command) -> Result<ExitCode, String> {
             println!("{digest}");
             Ok(ExitCode::SUCCESS)
         }
-        Command::Rules { skills, profile } => {
-            let set = if skills { ruleset::skills() } else { ruleset::baseline() };
+        Command::Rules { skills, adapters, profile } => {
+            let set = if skills {
+                ruleset::skills()
+            } else if adapters {
+                ruleset::adapters()
+            } else {
+                ruleset::baseline()
+            };
             let rules = set.rules_of(&profile).ok_or_else(|| format!("unknown profile `{profile}`"))?;
             println!("{} {} | profile {profile}", set.id, set.version);
             for rule in rules {

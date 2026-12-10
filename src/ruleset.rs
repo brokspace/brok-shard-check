@@ -12,6 +12,7 @@ use crate::model::Severity;
 
 const BASELINE: &str = include_str!("../rulesets/baseline.json");
 const SKILLS: &str = include_str!("../rulesets/skills.json");
+const ADAPTERS: &str = include_str!("../rulesets/adapters.json");
 
 /// How a rule decides.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -88,9 +89,15 @@ pub fn skills() -> &'static Ruleset {
     SKILLS_RULESET.get_or_init(|| serde_json::from_str(SKILLS).expect("rulesets/skills.json is valid"))
 }
 
+/// The ruleset of the language adapters (Rust, TypeScript, Python).
+pub fn adapters() -> &'static Ruleset {
+    static ADAPTERS_RULESET: OnceLock<Ruleset> = OnceLock::new();
+    ADAPTERS_RULESET.get_or_init(|| serde_json::from_str(ADAPTERS).expect("rulesets/adapters.json is valid"))
+}
+
 /// A ruleset by its id.
 pub fn by_id(id: &str) -> Option<&'static Ruleset> {
-    [baseline(), skills()].into_iter().find(|set| set.id == id)
+    [baseline(), skills(), adapters()].into_iter().find(|set| set.id == id)
 }
 
 #[cfg(test)]
@@ -99,7 +106,7 @@ mod tests {
 
     #[test]
     fn the_rulesets_are_consistent() {
-        for ruleset in [baseline(), skills()] {
+        for ruleset in [baseline(), skills(), adapters()] {
             consistent(ruleset);
         }
         assert_eq!(baseline().id, "brokspace-baseline");
@@ -126,9 +133,15 @@ mod tests {
             assert!(!rule.rationale.is_empty() && !rule.remediation.is_empty());
         }
         // The default profile is contained in the public registry one.
-        let default = ruleset.rules_of("default").unwrap();
-        let registry = ruleset.rules_of("public-registry").unwrap();
-        assert!(default.iter().all(|rule| registry.iter().any(|r| r.id == rule.id)));
-        assert!(registry.len() > default.len());
+        for (base, registry) in [
+            ("default", "public-registry"),
+            ("rust", "rust-public-registry"),
+            ("typescript", "typescript-public-registry"),
+            ("python", "python-public-registry"),
+        ] {
+            let (Some(base), Some(registry)) = (ruleset.rules_of(base), ruleset.rules_of(registry)) else { continue };
+            assert!(base.iter().all(|rule| registry.iter().any(|r| r.id == rule.id)));
+            assert!(registry.len() > base.len());
+        }
     }
 }

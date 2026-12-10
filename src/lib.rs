@@ -9,6 +9,7 @@
 //! report: it holds no clock, no environment and no local path.
 
 pub mod attest;
+pub mod adapters;
 pub mod checks;
 pub mod inventory;
 pub mod model;
