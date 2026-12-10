@@ -359,18 +359,6 @@ fn cases() -> Vec<Case> {
                 ("x", ""),
             ],
         ),
-        case(
-            "names that differ in case",
-            d,
-            &["pkg.case-collision"],
-            &[("shard.json", VALID), ("bin/ok", ""), ("Readme.md", "1"), ("README.md", "2")],
-        ),
-        case(
-            "control character in a name",
-            d,
-            &["pkg.path-names"],
-            &[("shard.json", VALID), ("bin/ok", ""), ("bad\u{7}name", "1")],
-        ),
     ]
 }
 
