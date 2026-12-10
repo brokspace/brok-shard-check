@@ -8,10 +8,12 @@
 //! link, or touch the network. Two runs on the same files with the same checker and ruleset versions give the same
 //! report: it holds no clock, no environment and no local path.
 
+pub mod attest;
 pub mod checks;
 pub mod inventory;
 pub mod model;
 pub mod outcomes;
+pub mod policy;
 pub mod report_json;
 pub mod report_text;
 pub mod ruleset;
