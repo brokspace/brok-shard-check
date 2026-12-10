@@ -8,6 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- `brok-shard-check verify-attestation`: offline verification of a Sigstore bundle (a GitHub Artifact Attestation or a
+  `cosign attest` bundle) against a pinned trust root. It checks the certificate chain, that the certificate was valid when
+  the transparency log recorded the signature (signed entry timestamp, inclusion proof and checkpoint), the DSSE signature,
+  the subject digest, the expected repository, workflow, commit and ref, and that SLSA provenance agrees with the
+  certificate. It never touches the network or the clock; the public-good root is compiled in and dated, and
+  `--trusted-root` pins another. Unsupported bundle kinds are refused, never accepted. Pure Rust, no C toolchain
+  ([ADR 0002](docs/adr/0002-attestation-verification-without-a-sigstore-client-crate.md), `docs/attestation.md`), tested on
+  a real attestation and on mutations of it ([brok#94](https://github.com/brokspace/brok/issues/94)).
+- `brok-shard-check policy`: the Hub's public `hub-policy` ruleset 1.0.0 reproduced locally (`rulesets/hub-policy.json`,
+  `brok_shard_check::policy`), with 34 public vectors (`vectors/hub-policy-v1.json`), `Hub Policy Passed` as a function,
+  an exit status that says when the Hub's own verdict is not reproduced, and `--attestation-result` to replace the Hub's
+  claim about signature and provenance with a local verification (`docs/hub-policy.md`,
+  [brok#94](https://github.com/brokspace/brok/issues/94)).
 - The repository: the shared Brokspace branch flow, PR policy and CI. Work is tracked in the Shard Hub epic
   ([brok#101](https://github.com/brokspace/brok/issues/101)).
 - The canonical tree hash, format `tree-v1` (`brok_shard_check::treehash`): a digest of the files of a directory
