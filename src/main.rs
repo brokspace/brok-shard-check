@@ -1,5 +1,7 @@
 //! `brok-shard-check`: checks a shard package without running it.
 
+mod attest_cmd;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -66,6 +68,12 @@ enum Command {
         #[command(flatten)]
         provenance: Facts,
     },
+    /// Verify a Sigstore bundle (a GitHub Artifact Attestation) for an artifact, offline, against a pinned trust root.
+    /// Exit status: 0 verified, 1 not verified, 3 error.
+    VerifyAttestation(attest_cmd::VerifyArgs),
+    /// Reproduce the Shard Hub's install verdict locally from the public `hub-policy` ruleset.
+    /// Exit status: 0 allow, 5 warn, 1 deny, 6 the Hub's verdict in the input is not reproduced, 3 error.
+    Policy(attest_cmd::PolicyArgs),
     /// Print the canonical tree digest of a directory (`tree-v1:sha256:...`).
     Digest {
         /// The directory.
@@ -178,6 +186,8 @@ fn run(command: Command) -> Result<ExitCode, String> {
             emit(sbom::render(&bom), output.as_ref())?;
             Ok(ExitCode::SUCCESS)
         }
+        Command::VerifyAttestation(args) => attest_cmd::verify(args),
+        Command::Policy(args) => attest_cmd::policy(args),
         Command::Digest { path } => {
             let digest = treehash::hash_dir(&path, &Limits::default()).map_err(|e| e.to_string())?;
             println!("{digest}");
