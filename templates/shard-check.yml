@@ -23,10 +23,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The checker looks at the package that would be published (shard.json and what it runs), not at the source
+      # tree: a native shard has no program in its repository. Replace this step with your own build, laid out as the
+      # release workflow lays it out.
+      - name: Build and package
+        run: |
+          set -euo pipefail
+          mkdir -p dist/pkg
+          cp shard.json LICENSE* README* dist/pkg/ 2>/dev/null || cp shard.json dist/pkg/
+          # your build here, for example: cargo build --release --locked && cp target/release/my-shard dist/pkg/bin/
       - uses: brokspace/brok-shard-check@0000000000000000000000000000000000000000 # replace with the commit of brok-shard-check you reviewed
         id: check
         with:
-          path: .
+          path: dist/pkg
           profile: public-registry
           # Language adapters run tools that execute the package's code only with allow-execute. Leave it off for
           # pull requests from forks.

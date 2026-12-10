@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- `templates/shard-check.yml` checked the source tree (`path: .`), which fails `entrypoint.in-package` for a native shard. It now builds the package first and checks that.
+
 ### Added
 
 - The GitHub Action (`action.yml` at the repository root, `uses: brokspace/brok-shard-check@<sha>`): builds the checker from its
