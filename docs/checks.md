@@ -63,7 +63,7 @@ A result must be reproducible by ruleset version. So:
 
 ## Not here yet
 
-Reports as JSON, SARIF and SBOM, the skill validator, language adapters and attestation verification are tracked in
-[brok#92](https://github.com/brokspace/brok/issues/92), [#90](https://github.com/brokspace/brok/issues/90),
-[#91](https://github.com/brokspace/brok/issues/91) and [#94](https://github.com/brokspace/brok/issues/94). External
+Language adapters and attestation verification are tracked in
+[brok#91](https://github.com/brokspace/brok/issues/91) and [#94](https://github.com/brokspace/brok/issues/94). Reports are
+described in [`report-schema.md`](report-schema.md) and the skill validator in [`skill-validator.md`](skill-validator.md). External
 tools, when adapters bring them, are pinned and run without a shell, and a missing one is `not_run`.

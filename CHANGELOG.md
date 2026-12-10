@@ -30,3 +30,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   JSON, deterministic, with the dependency list declared `incomplete` until the language adapters exist), plus
   `--output`. Evolution rules for the schema are in `docs/report-schema.md`; the SBOM format is proposed in
   `docs/adr/0001-sbom-format.md` ([brok#92](https://github.com/brokspace/brok/issues/92)).
+- The skill validator, `brok-shard-check skill <dir>` and the ruleset `brokspace-skills` 1.0.0: SKILL.md structure and
+  frontmatter, name, description (at most 400 characters, the longest built-in is 314) and `agents/openai.yaml` short
+  description (at most 80), broken or escaping links, binaries, hidden characters and comments, scripts and license in the
+  public registry profile, and five heuristic rules (secrets, risky execution, downloads and installs, bypassing the user,
+  tools missing from `allowed-tools`). Heuristic findings carry `heuristic: true`, and every report states that
+  `passed` means no configured pattern matched, not that the skill is safe. Benign and malicious fixtures with expected
+  findings. Report findings gained an optional `line` and `subject.kind` ([brok#90](https://github.com/brokspace/brok/issues/90)).

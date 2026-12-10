@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use brok_shard_check::model::Provenance;
 use brok_shard_check::model::Verdict;
+use brok_shard_check::model::{Provenance, Report};
 use brok_shard_check::treehash::{self, Limits};
 use brok_shard_check::{
     CHECKER_VERSION, CheckError, Options, PROFILE_DEFAULT, analyze, report_json, report_text, ruleset, sarif, sbom,
@@ -39,6 +39,23 @@ enum Command {
         #[command(flatten)]
         provenance: Facts,
     },
+    /// Check a skill folder (a SKILL.md and what it ships) against the skills ruleset. Scanning natural language is
+    /// heuristic: `passed` means no configured pattern matched, not that the skill is safe.
+    Skill {
+        /// The skill folder.
+        path: PathBuf,
+        /// `default` or `public-registry`.
+        #[arg(long, default_value = PROFILE_DEFAULT)]
+        profile: String,
+        /// `text`, `json` or `sarif`.
+        #[arg(long, value_enum, default_value = "text")]
+        format: Format,
+        /// Write the report to this file instead of the standard output.
+        #[arg(long, short)]
+        output: Option<PathBuf>,
+        #[command(flatten)]
+        provenance: Facts,
+    },
     /// Print the software bill of materials of a shard (CycloneDX 1.6 JSON).
     Sbom {
         /// The shard directory.
@@ -56,6 +73,9 @@ enum Command {
     },
     /// List the rules of a profile.
     Rules {
+        /// List the rules for skills instead of shards.
+        #[arg(long)]
+        skills: bool,
         /// The profile.
         #[arg(long, default_value = PROFILE_DEFAULT)]
         profile: String,
@@ -118,23 +138,32 @@ fn main() -> ExitCode {
     }
 }
 
+fn finish(report: &Report, format: Format, output: Option<&PathBuf>) -> Result<ExitCode, String> {
+    let text = match format {
+        Format::Text => report_text::render(report),
+        Format::Json => report_json::render(report),
+        Format::Sarif => sarif::render(report),
+    };
+    emit(text, output)?;
+    Ok(ExitCode::from(match report.verdict {
+        Verdict::Passed => 0,
+        Verdict::Failed => 1,
+        Verdict::Error => 3,
+        Verdict::NotRun => 4,
+    }))
+}
+
 fn run(command: Command) -> Result<ExitCode, String> {
     match command {
         Command::Check { path, profile, format, output, provenance } => {
             let options = Options { profile, provenance: provenance.into(), ..Options::default() };
             let report = analyze(&path, &options).map_err(|e| e.to_string())?.report;
-            let text = match format {
-                Format::Text => report_text::render(&report),
-                Format::Json => report_json::render(&report),
-                Format::Sarif => sarif::render(&report),
-            };
-            emit(text, output.as_ref())?;
-            Ok(ExitCode::from(match report.verdict {
-                Verdict::Passed => 0,
-                Verdict::Failed => 1,
-                Verdict::Error => 3,
-                Verdict::NotRun => 4,
-            }))
+            finish(&report, format, output.as_ref())
+        }
+        Command::Skill { path, profile, format, output, provenance } => {
+            let options = Options { profile, provenance: provenance.into(), ..Options::default() };
+            let report = brok_shard_check::skills::check_skill(&path, &options).map_err(|e| e.to_string())?;
+            finish(&report, format, output.as_ref())
         }
         Command::Sbom { path, output, provenance } => {
             let options = Options { provenance: provenance.into(), ..Options::default() };
@@ -154,12 +183,12 @@ fn run(command: Command) -> Result<ExitCode, String> {
             println!("{digest}");
             Ok(ExitCode::SUCCESS)
         }
-        Command::Rules { profile } => {
-            let set = ruleset::baseline();
+        Command::Rules { skills, profile } => {
+            let set = if skills { ruleset::skills() } else { ruleset::baseline() };
             let rules = set.rules_of(&profile).ok_or_else(|| format!("unknown profile `{profile}`"))?;
             println!("{} {} | profile {profile}", set.id, set.version);
             for rule in rules {
-                println!("{:<24} {:<8} {}", rule.id, rule.severity.as_str(), rule.title);
+                println!("{:<28} {:<8} {}", rule.id, rule.severity.as_str(), rule.title);
             }
             Ok(ExitCode::SUCCESS)
         }

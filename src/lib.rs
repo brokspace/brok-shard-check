@@ -17,12 +17,13 @@ pub mod report_text;
 pub mod ruleset;
 pub mod sarif;
 pub mod sbom;
+pub mod skills;
 pub mod treehash;
 
 use std::path::Path;
 
 use inventory::Inventory;
-use model::{Checker, Provenance, Report, RulesetRef, Subject, Verdict};
+use model::{Checker, Provenance, Report, RulesetRef, Subject, SubjectKind, Verdict};
 use outcomes::Outcomes;
 use treehash::Limits;
 
@@ -173,6 +174,7 @@ pub fn analyze(root: &Path, options: &Options) -> Result<Analysis, CheckError> {
             profile: options.profile.clone(),
         },
         subject: Subject {
+            kind: SubjectKind::Shard,
             name: manifest.map(|m| m.name.clone()),
             version: loaded.version.clone(),
             tree_digest: digest.as_ref().map(|d| d.to_string()),

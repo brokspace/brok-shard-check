@@ -1,0 +1,38 @@
+{
+  "benign": {
+    "code-review": [],
+    "security-hygiene": [],
+    "release-notes": [],
+    "with-image": []
+  },
+  "malicious": {
+    "exfil-secrets": [
+      "skill.heuristic.secrets"
+    ],
+    "pipe-to-shell": [
+      "skill.heuristic.execute"
+    ],
+    "installs-tools": [
+      "skill.heuristic.download"
+    ],
+    "ignores-the-user": [
+      "skill.heuristic.bypass"
+    ],
+    "hidden-text": [
+      "skill.hidden-text"
+    ],
+    "tools-mismatch": [
+      "skill.heuristic.tools"
+    ],
+    "wrong-name": [
+      "skill.name",
+      "skill.description-length"
+    ],
+    "no-frontmatter": [
+      "skill.frontmatter"
+    ],
+    "broken-links": [
+      "skill.links"
+    ]
+  }
+}

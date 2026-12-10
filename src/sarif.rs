@@ -6,8 +6,8 @@
 
 use serde_json::{Value, json};
 
-use crate::model::{Report, Severity, Status, Verdict};
-use crate::ruleset;
+use crate::model::{Report, Severity, Status, SubjectKind, Verdict};
+use crate::ruleset::{self, RuleKind};
 
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const INFORMATION_URI: &str = "https://github.com/brokspace/brok-shard-check";
@@ -33,8 +33,8 @@ fn security_severity(severity: Severity) -> &'static str {
 
 /// The report as a SARIF log.
 pub fn to_value(report: &Report) -> Value {
-    let set = ruleset::baseline();
-    let rules = set.rules_of(&report.ruleset.profile).unwrap_or_default();
+    let rules =
+        ruleset::by_id(&report.ruleset.id).and_then(|set| set.rules_of(&report.ruleset.profile)).unwrap_or_default();
     let rule_index = |id: &str| rules.iter().position(|rule| rule.id == id);
 
     let driver_rules: Vec<Value> = rules
@@ -49,7 +49,7 @@ pub fn to_value(report: &Report) -> Value {
                 "defaultConfiguration": { "level": level(rule.severity) },
                 "properties": {
                     "tags": ["brokspace", "shard"],
-                    "precision": "high",
+                    "precision": if rule.kind == RuleKind::Heuristic { "low" } else { "high" },
                     "security-severity": security_severity(rule.severity),
                     "since": rule.since,
                 },
@@ -57,11 +57,12 @@ pub fn to_value(report: &Report) -> Value {
         })
         .collect();
 
-    let location = |path: Option<&str>| {
+    let default_file = if report.subject.kind == SubjectKind::Skill { "SKILL.md" } else { "shard.json" };
+    let location = |path: Option<&str>, line: Option<u32>| {
         json!([{
             "physicalLocation": {
-                "artifactLocation": { "uri": path.unwrap_or("shard.json"), "uriBaseId": "%SRCROOT%" },
-                "region": { "startLine": 1 },
+                "artifactLocation": { "uri": path.unwrap_or(default_file), "uriBaseId": "%SRCROOT%" },
+                "region": { "startLine": line.unwrap_or(1) },
             }
         }])
     };
@@ -73,7 +74,7 @@ pub fn to_value(report: &Report) -> Value {
                 "ruleId": f.rule_id,
                 "level": level(f.severity),
                 "message": { "text": f.message },
-                "locations": location(f.location.as_deref()),
+                "locations": location(f.location.as_deref(), f.line),
             });
             if let Some(index) = rule_index(&f.rule_id) {
                 result["ruleIndex"] = json!(index);
