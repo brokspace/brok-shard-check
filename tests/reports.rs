@@ -208,3 +208,25 @@ fn prebuilt_releases_are_components_with_their_hashes() {
     assert_eq!(file["hashes"][0]["alg"], "SHA-256");
     assert_eq!(file["hashes"][0]["content"], "ab".repeat(32));
 }
+
+#[test]
+fn skill_reports_follow_the_same_schema_and_sarif_carries_the_line() {
+    let schema = schema();
+    for (dir, verdict) in [("benign/code-review", Verdict::Passed), ("malicious/ignores-the-user", Verdict::Failed)] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skill-fixtures").join(dir);
+        let report = brok_shard_check::skills::check_skill(&path, &Options::default()).unwrap();
+        assert_eq!(report.verdict, verdict);
+        let value: Value = serde_json::from_str(&report_json::render(&report)).unwrap();
+        let errors = support::validate(&schema, &value);
+        assert!(errors.is_empty(), "{errors:#?}");
+        assert_eq!(value["subject"]["kind"], "skill");
+        assert!(value["limitations"][0].as_str().unwrap().contains("heuristic"));
+        let log = sarif::to_value(&report);
+        let rules = log["runs"][0]["tool"]["driver"]["rules"].as_array().unwrap();
+        assert!(rules.iter().any(|r| r["id"] == "skill.heuristic.bypass" && r["properties"]["precision"] == "low"));
+        for result in log["runs"][0]["results"].as_array().unwrap() {
+            assert_eq!(result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"], "SKILL.md");
+            assert!(result["locations"][0]["physicalLocation"]["region"]["startLine"].as_u64().unwrap() > 1);
+        }
+    }
+}

@@ -31,7 +31,9 @@
       "type": "object",
       "additionalProperties": false,
       "description": "What was checked. `treeDigest` is the canonical tree hash (docs/tree-hash.md), not the digest of the published artifact.",
+      "required": ["kind"],
       "properties": {
+        "kind": { "enum": ["shard", "skill"] },
         "name": { "type": "string" },
         "version": { "type": "string" },
         "treeDigest": { "type": "string", "pattern": "^tree-v1:sha256:[0-9a-f]{64}$" },
@@ -74,7 +76,9 @@
         "severity": { "enum": ["info", "low", "medium", "high", "critical"] },
         "status": { "enum": ["passed", "failed", "not_run", "not_applicable", "error"] },
         "message": { "type": "string", "minLength": 1, "maxLength": 1000 },
-        "location": { "type": "string", "minLength": 1, "maxLength": 300, "description": "Path relative to the package root." }
+        "location": { "type": "string", "minLength": 1, "maxLength": 300, "description": "Path relative to the package root." },
+        "line": { "type": "integer", "minimum": 1, "description": "Line of `location`, counted from 1." },
+        "heuristic": { "const": true, "description": "Present when the rule is a heuristic over natural language: `passed` then means no configured pattern matched, and `failed` may be a false alarm." }
       }
     }
   }

@@ -75,6 +75,17 @@ pub struct Finding {
     /// Where, relative to the package root (`shard.json`, `skills/a/SKILL.md`), when it is somewhere.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
+    /// The line in `location`, counted from 1, when the finding is about a line of a text file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u32>,
+    /// Whether the rule is a heuristic: a `passed` of it means no configured pattern matched, and a `failed` may be a
+    /// false alarm.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub heuristic: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// The overall result. Only `Passed` means every control of the profile ran and passed.
@@ -141,10 +152,22 @@ pub struct RulesetRef {
     pub profile: String,
 }
 
+/// What a report is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SubjectKind {
+    /// A shard: a directory with a `shard.json`.
+    Shard,
+    /// A skill: a directory with a `SKILL.md`.
+    Skill,
+}
+
 /// What was checked, without anything that depends on where it was.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Subject {
+    /// What kind of package was checked.
+    pub kind: SubjectKind,
     /// The `name` of the manifest, when it could be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,

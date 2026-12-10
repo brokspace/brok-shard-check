@@ -15,6 +15,7 @@ Shard Hub epic, [brok#101](https://github.com/brokspace/brok/issues/101).
 | | |
 |---|---|
 | [`docs/checks.md`](docs/checks.md) | `brok-shard-check check`: the rules, profiles and result states; nothing in the package is ever run |
+| [`docs/skill-validator.md`](docs/skill-validator.md) | `brok-shard-check skill`: the SKILL.md rules, with the limits of its heuristics spelled out |
 | [`docs/report-schema.md`](docs/report-schema.md) | JSON (with a [published schema](schema/report.v1.schema.json)), SARIF and CycloneDX SBOM outputs, and how the schema may change |
 | [`rulesets/baseline.json`](rulesets/baseline.json) | The public, versioned baseline ruleset |
 | [`docs/tree-hash.md`](docs/tree-hash.md) | The canonical tree hash `tree-v1`: specification, and [test vectors](vectors/tree-hash-v1.json) that Rust and an independent Node implementation both pass |
@@ -23,6 +24,7 @@ Shard Hub epic, [brok#101](https://github.com/brokspace/brok/issues/101).
 brok-shard-check check ./my-shard --profile public-registry
 brok-shard-check check ./my-shard --format sarif -o shard.sarif   # or json
 brok-shard-check sbom ./my-shard -o bom.json
+brok-shard-check skill ./skills/my-skill
 brok-shard-check digest ./my-shard
 ```
 

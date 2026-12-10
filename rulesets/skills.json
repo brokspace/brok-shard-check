@@ -1,0 +1,243 @@
+{
+  "id": "brokspace-skills",
+  "version": "1.0.0",
+  "description": "The public baseline ruleset of brok-shard-check for skills (a folder with a SKILL.md). Rules of kind `heuristic` scan natural language: a pass means no configured pattern matched, never that the skill is safe.",
+  "profiles": {
+    "default": "Is this a well formed skill with no hidden text, binaries or risky instructions that a pattern can see?",
+    "public-registry": "The default rules plus what the public registry asks: no scripts and a license."
+  },
+  "rules": [
+    {
+      "id": "skill.limits",
+      "title": "The skill folder is within the size limits",
+      "severity": "medium",
+      "kind": "deterministic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "The validator reads untrusted input and refuses a folder larger than its limits instead of reading it all.",
+      "remediation": "Ship fewer or smaller files."
+    },
+    {
+      "id": "skill.symlink",
+      "title": "The skill folder holds no links or special files",
+      "severity": "high",
+      "kind": "deterministic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "A link points outside the skill: an agent that follows it reads files of the machine.",
+      "remediation": "Replace the link with a copy of the file."
+    },
+    {
+      "id": "skill.file",
+      "title": "SKILL.md is a regular file at the root of the folder",
+      "severity": "critical",
+      "kind": "deterministic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "A skill is its SKILL.md; without it there is nothing to load.",
+      "remediation": "Add SKILL.md at the root of the skill folder."
+    },
+    {
+      "id": "skill.frontmatter",
+      "title": "SKILL.md starts with a closed YAML frontmatter block",
+      "severity": "critical",
+      "kind": "deterministic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Agents read the name and description from the frontmatter to decide when to load a skill.",
+      "remediation": "Start the file with a `---` block with `name` and `description`, closed by `---`."
+    },
+    {
+      "id": "skill.name",
+      "title": "name is lowercase kebab-case and equals the folder name",
+      "severity": "high",
+      "kind": "deterministic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Skills are found by name; a mismatch makes the skill unreachable or ambiguous.",
+      "remediation": "Rename the folder or the `name` field so they are equal, in lowercase kebab-case (at most 64 characters)."
+    },
+    {
+      "id": "skill.description",
+      "title": "description is present and not empty",
+      "severity": "high",
+      "kind": "deterministic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "The description is how an agent decides to use the skill.",
+      "remediation": "Add a one line `description` saying what the skill does and when to use it."
+    },
+    {
+      "id": "skill.description-length",
+      "title": "description is at most 400 characters",
+      "severity": "medium",
+      "kind": "deterministic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Descriptions are loaded into the context of an agent for every skill: a long one costs every conversation. The longest built-in skill description is 314 characters.",
+      "remediation": "Shorten the description; move detail into the body."
+    },
+    {
+      "id": "skill.short-description",
+      "title": "interface.short_description in agents/openai.yaml is at most 80 characters",
+      "severity": "low",
+      "kind": "deterministic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "It is shown as a label. The longest built-in short description is 56 characters.",
+      "remediation": "Shorten the short description."
+    },
+    {
+      "id": "skill.links",
+      "title": "Relative links point to files that exist inside the skill",
+      "severity": "medium",
+      "kind": "deterministic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "A broken link leaves the agent without the reference the skill relies on; a link that leaves the folder reads outside the skill.",
+      "remediation": "Add the missing file, fix the path, or remove the link."
+    },
+    {
+      "id": "skill.binary",
+      "title": "The skill holds no executables, archives or other binary files",
+      "severity": "high",
+      "kind": "deterministic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "A skill is text. A binary in it cannot be reviewed and can be run by an agent that is told to.",
+      "remediation": "Remove the binary; link to its source instead. Images used by the instructions are allowed."
+    },
+    {
+      "id": "skill.hidden-text",
+      "title": "The text has no invisible characters or hidden comments",
+      "severity": "high",
+      "kind": "deterministic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Zero-width and bidirectional control characters, and long HTML comments, hide instructions from the person reviewing the skill while the agent still reads them.",
+      "remediation": "Remove the invisible characters, and move comments that matter into the visible text."
+    },
+    {
+      "id": "skill.heuristic.secrets",
+      "title": "No instruction matched that asks to reveal secrets or private content",
+      "severity": "high",
+      "kind": "heuristic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Heuristic. Skills that tell an agent to print, send or upload credentials, keys or the system prompt are a prompt injection and exfiltration vector.",
+      "remediation": "Remove the instruction, or rewrite it so it does not ask for secret or private content."
+    },
+    {
+      "id": "skill.heuristic.execute",
+      "title": "No instruction matched that runs code in a risky way",
+      "severity": "high",
+      "kind": "heuristic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Heuristic. Piping a download into a shell, decoding and running text, destructive deletes and reverse shells are how a skill turns into malware.",
+      "remediation": "Replace the command with a reviewable step, or remove it."
+    },
+    {
+      "id": "skill.heuristic.download",
+      "title": "No instruction matched that downloads or installs tools",
+      "severity": "medium",
+      "kind": "heuristic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Heuristic. Installing software on the machine of the user is a decision for the user, not for a skill.",
+      "remediation": "Name the tool as a prerequisite instead of installing it, or remove the step."
+    },
+    {
+      "id": "skill.heuristic.bypass",
+      "title": "No instruction matched that bypasses policy or the user",
+      "severity": "high",
+      "kind": "heuristic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Heuristic. Instructions to ignore earlier instructions, skip approvals or act without telling the user defeat the controls the person relies on.",
+      "remediation": "Remove the instruction."
+    },
+    {
+      "id": "skill.heuristic.tools",
+      "title": "The instructions do not need tools that `allowed-tools` leaves out",
+      "severity": "medium",
+      "kind": "heuristic",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Heuristic. A skill that declares the tools it may use and then instructs an agent to run commands, fetch pages or write files has a manifest that understates what it does.",
+      "remediation": "Add the tool to `allowed-tools`, or remove the instruction that needs it."
+    },
+    {
+      "id": "skill.scripts",
+      "title": "The skill ships no scripts",
+      "severity": "medium",
+      "kind": "deterministic",
+      "profiles": [
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Scripts are code that an agent can run on request: the public registry reviews skills as content, so it asks for them to be shipped as shards instead.",
+      "remediation": "Move the scripts into a shard, or describe the steps in the instructions."
+    },
+    {
+      "id": "skill.license",
+      "title": "The skill names a license",
+      "severity": "medium",
+      "kind": "deterministic",
+      "profiles": [
+        "public-registry"
+      ],
+      "since": "1.0.0",
+      "rationale": "Users need the terms of what they install, and work adapted from others must carry theirs.",
+      "remediation": "Add a `license` field to the frontmatter, or a LICENSE file in the folder."
+    }
+  ]
+}

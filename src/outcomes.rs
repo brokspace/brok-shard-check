@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::model::{Finding, Status};
-use crate::ruleset::Rule;
+use crate::ruleset::{Rule, RuleKind};
 
 /// Findings of a report stay under 500 (what the Hub accepts): each rule may list at most `MAX_FINDINGS` divided by the
 /// number of rules of the profile; the rest of its problems are counted in one final finding.
@@ -14,7 +14,7 @@ const MAX_LOCATION: usize = 300;
 
 #[derive(Default)]
 struct One {
-    problems: Vec<(Option<String>, String)>,
+    problems: Vec<(Option<String>, Option<u32>, String)>,
     not_run: Option<String>,
     not_applicable: Option<String>,
     error: Option<String>,
@@ -44,8 +44,13 @@ impl<'r> Outcomes<'r> {
 
     /// The rule found a problem.
     pub fn fail(&mut self, id: &str, location: Option<&str>, message: impl Into<String>) {
+        self.fail_at(id, location, None, message);
+    }
+
+    /// The rule found a problem on a line of a text file.
+    pub fn fail_at(&mut self, id: &str, location: Option<&str>, line: Option<u32>, message: impl Into<String>) {
         if let Some(one) = self.entry(id) {
-            one.problems.push((location.map(str::to_owned), message.into()));
+            one.problems.push((location.map(str::to_owned), line, message.into()));
         }
     }
 
@@ -76,15 +81,17 @@ impl<'r> Outcomes<'r> {
         let mut findings = Vec::new();
         for rule in &self.rules {
             let one = self.by_rule.get(rule.id.as_str());
-            let make = |status, message: String, location: Option<String>| Finding {
+            let make = |status, message: String, location: Option<String>, line: Option<u32>| Finding {
                 rule_id: rule.id.clone(),
                 severity: rule.severity,
                 status,
                 message: clip(message, MAX_MESSAGE),
                 location: location.map(|l| clip(l, MAX_LOCATION)),
+                line,
+                heuristic: rule.kind == RuleKind::Heuristic,
             };
             let Some(one) = one else {
-                findings.push(make(Status::Passed, rule.title.clone(), None));
+                findings.push(make(Status::Passed, rule.title.clone(), None, None));
                 continue;
             };
             if !one.problems.is_empty() {
@@ -92,24 +99,25 @@ impl<'r> Outcomes<'r> {
                 problems.sort();
                 problems.dedup();
                 let total = problems.len();
-                for (location, message) in problems.into_iter().take(per_rule) {
-                    findings.push(make(Status::Failed, format!("{message} {}", rule.remediation), location));
+                for (location, line, message) in problems.into_iter().take(per_rule) {
+                    findings.push(make(Status::Failed, format!("{message} {}", rule.remediation), location, line));
                 }
                 if total > per_rule {
                     findings.push(make(
                         Status::Failed,
                         format!("{} more problems of this kind are not listed", total - per_rule),
                         None,
+                        None,
                     ));
                 }
             } else if let Some(message) = &one.error {
-                findings.push(make(Status::Error, message.clone(), None));
+                findings.push(make(Status::Error, message.clone(), None, None));
             } else if let Some(reason) = &one.not_run {
-                findings.push(make(Status::NotRun, reason.clone(), None));
+                findings.push(make(Status::NotRun, reason.clone(), None, None));
             } else if let Some(reason) = &one.not_applicable {
-                findings.push(make(Status::NotApplicable, reason.clone(), None));
+                findings.push(make(Status::NotApplicable, reason.clone(), None, None));
             } else {
-                findings.push(make(Status::Passed, rule.title.clone(), None));
+                findings.push(make(Status::Passed, rule.title.clone(), None, None));
             }
         }
         findings

@@ -11,6 +11,19 @@ use serde::Deserialize;
 use crate::model::Severity;
 
 const BASELINE: &str = include_str!("../rulesets/baseline.json");
+const SKILLS: &str = include_str!("../rulesets/skills.json");
+
+/// How a rule decides.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleKind {
+    /// Reads structure: the same facts always give the same answer, and a pass is exact.
+    #[default]
+    Deterministic,
+    /// Scans natural language with patterns: it can miss reworded text and match benign text, so a pass means only
+    /// that no configured pattern matched.
+    Heuristic,
+}
 
 /// One rule of the ruleset.
 #[derive(Debug, Clone, Deserialize)]
@@ -21,6 +34,9 @@ pub struct Rule {
     pub title: String,
     /// How serious a failure is.
     pub severity: Severity,
+    /// Whether the rule is exact or a heuristic.
+    #[serde(default)]
+    pub kind: RuleKind,
     /// The profiles that include the rule.
     pub profiles: Vec<String>,
     /// The ruleset version that introduced it.
@@ -60,10 +76,21 @@ impl Ruleset {
     }
 }
 
-/// The baseline ruleset.
+/// The baseline ruleset for shards.
 pub fn baseline() -> &'static Ruleset {
     static BASELINE_RULESET: OnceLock<Ruleset> = OnceLock::new();
     BASELINE_RULESET.get_or_init(|| serde_json::from_str(BASELINE).expect("rulesets/baseline.json is valid"))
+}
+
+/// The baseline ruleset for skills.
+pub fn skills() -> &'static Ruleset {
+    static SKILLS_RULESET: OnceLock<Ruleset> = OnceLock::new();
+    SKILLS_RULESET.get_or_init(|| serde_json::from_str(SKILLS).expect("rulesets/skills.json is valid"))
+}
+
+/// A ruleset by its id.
+pub fn by_id(id: &str) -> Option<&'static Ruleset> {
+    [baseline(), skills()].into_iter().find(|set| set.id == id)
 }
 
 #[cfg(test)]
@@ -71,9 +98,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_baseline_is_consistent() {
-        let ruleset = baseline();
-        assert_eq!(ruleset.id, "brokspace-baseline");
+    fn the_rulesets_are_consistent() {
+        for ruleset in [baseline(), skills()] {
+            consistent(ruleset);
+        }
+        assert_eq!(baseline().id, "brokspace-baseline");
+        assert_eq!(skills().id, "brokspace-skills");
+        assert!(by_id("brokspace-skills").is_some() && by_id("nope").is_none());
+        // Heuristic rules are named as such in their id, and only skills have them.
+        for rule in &skills().rules {
+            assert_eq!(rule.kind == RuleKind::Heuristic, rule.id.starts_with("skill.heuristic."), "{}", rule.id);
+        }
+        assert!(baseline().rules.iter().all(|rule| rule.kind == RuleKind::Deterministic));
+    }
+
+    fn consistent(ruleset: &Ruleset) {
         semver::Version::parse(&ruleset.version).unwrap();
         let mut ids = std::collections::BTreeSet::new();
         for rule in &ruleset.rules {

@@ -22,6 +22,10 @@ Rules that must hold:
 
 ```text
 src/treehash.rs        the canonical tree hash (docs/tree-hash.md)
+src/checks.rs          the rules for shards; src/skills.rs the skill validator and its heuristics
+rulesets/              the public rulesets (data): baseline.json for shards, skills.json for skills
+schema/                the JSON report schema
+tests/skill-fixtures/    benign and malicious skills with expected findings
 vectors/               cross-implementation test vectors and the independent Node check (vectors/verify.mjs)
 tests/                 integration tests, including the vectors against the Rust implementation
 docs/                  specifications
