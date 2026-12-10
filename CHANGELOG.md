@@ -15,3 +15,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   (the root `.git`), no line ending or mode handling, and an error for any link. Specified in `docs/tree-hash.md`, with 44
   cross-implementation test vectors (`vectors/tree-hash-v1.json`) that pass in Rust and in an independent Node
   implementation (`vectors/verify.mjs`) ([brok#89](https://github.com/brokspace/brok/issues/89)).
+- `brok-shard-check check <dir> [--profile default|public-registry]`, `digest` and `rules`: the Rust core of the checker
+  and its result model (`passed`, `failed`, `not_run`, `not_applicable`, `error`; a mandatory control that did not
+  pass can never give an overall pass). 33 rules in the public baseline ruleset `brokspace-baseline` 1.0.0
+  (`rulesets/baseline.json`) cover the package (links, special files, names, limits), the manifest through the parser
+  and validation of `brok-sdk` (schema, unknown fields, SemVer, paths, permissions, topics, build, releases,
+  secrets), its consistency with the files (entrypoint, skills, platforms, build through a shell) and, in the
+  `public-registry` profile, least privilege with a rationale and catalog metadata. Reports name the checker and
+  ruleset versions and hold no local path, so the same input gives the same result. The package is only read:
+  `build.command` and the entrypoint are never run ([brok#88](https://github.com/brokspace/brok/issues/88)).

@@ -14,7 +14,14 @@ Shard Hub epic, [brok#101](https://github.com/brokspace/brok/issues/101).
 
 | | |
 |---|---|
+| [`docs/checks.md`](docs/checks.md) | `brok-shard-check check`: the rules, profiles and result states; nothing in the package is ever run |
+| [`rulesets/baseline.json`](rulesets/baseline.json) | The public, versioned baseline ruleset |
 | [`docs/tree-hash.md`](docs/tree-hash.md) | The canonical tree hash `tree-v1`: specification, and [test vectors](vectors/tree-hash-v1.json) that Rust and an independent Node implementation both pass |
+
+```sh
+brok-shard-check check ./my-shard --profile public-registry
+brok-shard-check digest ./my-shard
+```
 
 `brok_shard_check::treehash::hash_dir(path, &Limits::default())` returns the digest of a directory
 (`tree-v1:sha256:...`); it follows no link and never runs anything it reads.

@@ -1,0 +1,9 @@
+{
+  "name": "acme-skills",
+  "version": "0.3.1",
+  "description": "Review checklists for Acme services",
+  "license": "MIT",
+  "repository": "https://github.com/acme/acme-skills",
+  "brok": ">=0.26",
+  "skills": ["skills"]
+}
