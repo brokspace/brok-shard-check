@@ -41,4 +41,4 @@ brok-shard-check adapters ./my-shard --public-registry
 
 ## License
 
-Dual licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
+Licensed under the [MIT license](LICENSE).

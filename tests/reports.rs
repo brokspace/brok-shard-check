@@ -178,7 +178,7 @@ fn the_sbom_is_cyclonedx_and_says_what_it_leaves_out() {
     let component = &bom["metadata"]["component"];
     assert_eq!(component["name"], "todo-scanner");
     assert_eq!(component["type"], "application");
-    assert_eq!(component["licenses"][0]["expression"], "MIT OR Apache-2.0");
+    assert_eq!(component["licenses"][0]["expression"], "MIT");
     assert_eq!(component["hashes"][0]["content"], "b".repeat(64));
     let properties = component["properties"].to_string();
     assert!(properties.contains("tree-v1:sha256:") && properties.contains("brokspace:source-commit"));
