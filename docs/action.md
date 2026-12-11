@@ -21,13 +21,15 @@ pass it, and the tests show each way a malicious pull request could reach a secr
 ```yaml
 - uses: brokspace/brok-shard-check@<full commit SHA>
   with:
-    path: .                      # a shard (shard.json) or, with kind: skill, a skill folder
+    path: dist/pkg               # the package that would be published (shard.json and the program it runs), or, with kind: skill, a skill folder
     profile: public-registry
     adapters: none               # rust | typescript | python | none
     allow-execute: "false"       # only in an isolated job without secrets
     artifact-digest: sha256:...  # repeated in the report, not verified
     fail-on: not-passed          # failed | never
 ```
+
+Point `path` at the **built package**, not at the source tree: a native shard has no program in its repository, and the checker reports that as `entrypoint.in-package`. (`brok-shard-template` found this the first time the template ran on a real repository.)
 
 It builds the checker from its own source (`cargo build --locked` in `github.action_path`), so the commit you pin is the
 code that runs and no binary is downloaded. It needs a Rust toolchain on the runner (GitHub-hosted Ubuntu has one). It uses

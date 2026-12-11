@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- `templates/shard-check.yml` checked the source tree (`path: .`), which fails `entrypoint.in-package` for a native shard. It now builds the package first and checks that.
+
 ### Added
 
 - The GitHub Action (`action.yml` at the repository root, `uses: brokspace/brok-shard-check@<sha>`): builds the checker from its
@@ -67,3 +71,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   tools missing from `allowed-tools`). Heuristic findings carry `heuristic: true`, and every report states that
   `passed` means no configured pattern matched, not that the skill is safe. Benign and malicious fixtures with expected
   findings. Report findings gained an optional `line` and `subject.kind` ([brok#90](https://github.com/brokspace/brok/issues/90)).
+
+### Changed
+
+- License: now MIT only (a single `LICENSE` file, `license = "MIT"` in the manifests); no release was published under MIT OR Apache-2.0 ([#17](https://github.com/brokspace/brok-shard-check/issues/17)).
