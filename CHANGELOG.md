@@ -75,3 +75,4 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - License: now MIT only (a single `LICENSE` file, `license = "MIT"` in the manifests); no release was published under MIT OR Apache-2.0 ([#17](https://github.com/brokspace/brok-shard-check/issues/17)).
+- CI: the `Issue first` check (`issue / check`, not required) and its report. A pull request from a fork without a linked, approved issue fails the check, gets the `needs-issue` label and one comment; bots, release automation and maintainers are not checked ([brokspace/.github#41](https://github.com/brokspace/.github/issues/41)).
