@@ -16,7 +16,7 @@ fn a_valid_package_exits_zero_and_says_what_passed_means() {
     let out = run(&["check", &fixture("valid-process"), "--profile", "public-registry"]);
     assert_eq!(out.status.code(), Some(0));
     let text = String::from_utf8_lossy(&out.stdout);
-    assert!(text.contains("ruleset brokspace-baseline 1.0.0"), "{text}");
+    assert!(text.contains("ruleset brokspace-baseline 1.1.0"), "{text}");
     assert!(text.contains("result: passed"));
     assert!(text.contains("does not mean the shard is safe"), "{text}");
 }

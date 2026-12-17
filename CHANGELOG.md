@@ -6,11 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- Baseline ruleset 1.1.0 (minor: the new rules apply only to shards that declare `contexts`, which failed the manifest
+  rules before) and checker 0.2.0. brok-sdk 0.8, so a manifest with `contexts` parses.
+
 ### Fixed
 
 - `templates/shard-check.yml` checked the source tree (`path: .`), which fails `entrypoint.in-package` for a native shard. It now builds the package first and checks that.
 
 ### Added
+
+- Pocket Contexts (issue #26): rules `pocket.structure`, `pocket.limit`, `pocket.link`, `pocket.secret` and
+  `pocket.digest` for shards that declare `contexts`, in JSON, SARIF (file and line) and the text report; the SBOM lists
+  pockets as `data` components. The format is re-implemented in `src/pockets.rs` and pinned by brok's shared vectors,
+  copied in `vectors/pockets` (`docs/checks.md`). Shards without `contexts` get the new rules as `not_applicable`.
 
 - `.github/workflows/hub-evidence.yml`, a reusable workflow that records checker evidence for a published version on the
   Shard Hub (issue #27): run from the shard repository at the release tag, it reads the Hub's install answer, checks

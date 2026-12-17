@@ -30,4 +30,5 @@ action.yml, templates/ the GitHub Action and the workflow templates (docs/action
 src/policy.rs          the Hub installation policy reproduced locally (docs/hub-policy.md)
 src/adapters/          language adapters: pinned external tools, parsers, normalized findings (docs/adapters.md)
 src/checks.rs          the rules for shards; src/skills.rs the skill validator and its heuristics
+src/pockets.rs         Pocket Contexts, re-implemented against brok's vectors (vectors/pockets: copy, never edit)
 rulesets/              the public rulesets (data): baseline.json for shards, skills.json for skills, hub-policy.json (the Hub's), adapters.json (controls of the language adapters) and tools.json (their tool pins)
