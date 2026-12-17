@@ -351,6 +351,23 @@ fn cases() -> Vec<Case> {
             &[("shard.json", r#"{"name":"a-b","version":"1.0.0","entrypoint":"x"}"#), ("x", "")],
         ),
         case(
+            "broken pocket contexts",
+            r,
+            &["pocket.structure", "pocket.limit", "pocket.link", "pocket.secret", "pocket.digest"],
+            &[
+                ("shard.json", r#"{"name":"a-b","version":"1.0.0","contexts":["contexts"]}"#),
+                ("contexts/bad/POCKET.md", "---\nname: bad\ndescription: d\ntopics: [t]\nbudget_tokens: 0\n---\n"),
+                (
+                    "contexts/bad/items/a.md",
+                    "---\ntitle: A\nkind: note\n---\n[x](/etc/passwd) password = hunter2hunter2\n",
+                ),
+                ("contexts/bad/stray.txt", ""),
+                ("contexts/ok/POCKET.md", "---\nname: ok\ndescription: d\ntopics: [t]\n---\n"),
+                ("contexts/ok/items/a.md", "---\ntitle: A\nkind: note\n---\nBody.\n"),
+                ("contexts/ok/pocket.json", "{}\n"),
+            ],
+        ),
+        case(
             "not an SPDX license",
             r,
             &["meta.license"],

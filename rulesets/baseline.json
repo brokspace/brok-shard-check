@@ -1,6 +1,6 @@
 {
   "id": "brokspace-baseline",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "The public baseline ruleset of brok-shard-check for shards. A rule added, removed or changed in what it accepts bumps the version: results are reproducible per ruleset version.",
   "profiles": {
     "default": "Is this a valid, safe-to-read shard package? Structure, manifest, consistency.",
@@ -281,6 +281,66 @@
       "since": "1.0.0",
       "rationale": "A skills entry that points to nothing, or to a folder without SKILL.md, installs nothing.",
       "remediation": "Create skills/<name>/SKILL.md or remove the entry."
+    },
+    {
+      "id": "pocket.structure",
+      "title": "Every Pocket Context is well formed",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.1.0",
+      "rationale": "brok compiles a pocket only from POCKET.md and items/<id>.md|yml with known keys; anything else is refused at install (problem codes of brok-pocket, ADR 0045).",
+      "remediation": "Fix the file as the [code] says, then run `brok pocket check`."
+    },
+    {
+      "id": "pocket.limit",
+      "title": "Every Pocket Context is within the curation limits",
+      "severity": "medium",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.1.0",
+      "rationale": "A pocket is a small curated context that ends up in prompts: its sizes, item count and token budget are bounded (ADR 0045, section 3).",
+      "remediation": "Shorten or split items, or split the pocket by topic."
+    },
+    {
+      "id": "pocket.link",
+      "title": "Pocket links stay inside the pocket or point to the web",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.1.0",
+      "rationale": "A link to a local file outside the pocket points an agent at files of the user's machine.",
+      "remediation": "Link to a web page or to a file of the same pocket."
+    },
+    {
+      "id": "pocket.secret",
+      "title": "No Pocket Context holds a secret-looking value",
+      "severity": "critical",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.1.0",
+      "rationale": "A pocket is published and copied into prompts; a token or password in it leaks.",
+      "remediation": "Remove the value and rotate it if it was real."
+    },
+    {
+      "id": "pocket.digest",
+      "title": "Every pocket ships a pocket.json equal to what its sources compile to",
+      "severity": "high",
+      "profiles": [
+        "default",
+        "public-registry"
+      ],
+      "since": "1.1.0",
+      "rationale": "brok uses pocket.json and refuses one whose source digest does not match its sources; a stale or edited model would not install.",
+      "remediation": "Run `brok pocket build` and ship the pocket.json it writes."
     },
     {
       "id": "platform.targets",

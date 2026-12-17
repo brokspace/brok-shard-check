@@ -14,6 +14,7 @@ pub mod checks;
 pub mod inventory;
 pub mod model;
 pub mod outcomes;
+pub mod pockets;
 pub mod policy;
 pub mod predicate;
 pub mod report_json;
@@ -97,6 +98,8 @@ pub struct Analysis {
     pub report: Report,
     /// The manifest, when it parsed (it may still have failed validation).
     pub manifest: Option<brok_sdk::ShardManifest>,
+    /// The Pocket Contexts that compiled, for the SBOM.
+    pub pockets: Vec<pockets::Summary>,
 }
 
 /// Checks the package in `root` with `options`.
@@ -122,13 +125,24 @@ pub fn analyze(root: &Path, options: &Options) -> Result<Analysis, CheckError> {
     checks::package(&inventory, &mut out);
 
     let loaded = checks::load_manifest(root, &inventory, &mut out);
+    let mut pockets = Vec::new();
     match &loaded.manifest {
         Some(manifest) => {
             checks::consistency(manifest, &inventory, &mut out);
             checks::permissions(manifest, &loaded.secrets, &mut out);
             checks::metadata(manifest, &mut out);
+            if manifest.contexts.is_empty() || inventory.complete {
+                pockets = pockets::check_shard(root, &manifest.contexts, &mut out);
+            } else {
+                for id in pockets::RULES {
+                    out.not_run(id, "the package listing is incomplete");
+                }
+            }
         }
         None => {
+            for id in pockets::RULES {
+                out.not_run(id, "shard.json could not be read as a manifest");
+            }
             let why = "shard.json could not be read as a manifest";
             for id in [
                 "entrypoint.available",
@@ -190,5 +204,5 @@ pub fn analyze(root: &Path, options: &Options) -> Result<Analysis, CheckError> {
         findings,
         limitations: limitations(),
     };
-    Ok(Analysis { report, manifest: loaded.manifest })
+    Ok(Analysis { report, manifest: loaded.manifest, pockets })
 }
