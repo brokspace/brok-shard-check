@@ -12,6 +12,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- `.github/workflows/hub-evidence.yml`, a reusable workflow that records checker evidence for a published version on the
+  Shard Hub (issue #27): run from the shard repository at the release tag, it reads the Hub's install answer, checks
+  every source digest, runs the pinned checker (`public-registry`) on the tagged tree (with a verified release asset at
+  the entrypoint for native shards) and posts the report with a GitHub OIDC token whose audience is the Hub URL. The
+  Hub must list `brokspace/brok-shard-check/.github/workflows/hub-evidence.yml` in `TRUSTED_WORKFLOWS`.
 - The GitHub Action (`action.yml` at the repository root, `uses: brokspace/brok-shard-check@<sha>`): builds the checker from its
   own pinned source, runs the check (and optionally the adapters), writes the JSON report, SARIF, SBOM and the predicate, and
   fails the step on anything but a pass. Workflow templates for the two sides of certification: `templates/shard-check.yml`
