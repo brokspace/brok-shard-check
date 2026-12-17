@@ -1,0 +1,153 @@
+# Records checker evidence for one published version on the Shard Hub (brokspace/brok-shard-check#27).
+#
+# Called from the shard's own repository at the release tag, after the version is published on the Hub:
+#
+#   on: { workflow_dispatch: { inputs: { version: { required: true } } } }
+#   jobs:
+#     evidence:
+#       permissions: { contents: read, id-token: write }
+#       uses: brokspace/brok-shard-check/.github/workflows/hub-evidence.yml@<sha>
+#       with: { namespace: brokspace, name: my-shard, version: ${{ inputs.version }} }
+#
+# The Hub accepts the report only because of who sends it: a GitHub OIDC token naming this file as the job workflow
+# (Hub `TRUSTED_WORKFLOWS`), a GitHub-hosted runner, the repository connected to the package and the version's commit.
+# This workflow never builds or signs anything; it reads the Hub's public install answer, checks every source digest,
+# runs the pinned checker on the tagged tree and posts the result. Signature and provenance are verified by the Hub
+# itself from the release's GitHub artifact attestations.
+name: Hub evidence
+
+on:
+  workflow_call:
+    inputs:
+      namespace:
+        type: string
+        required: true
+      name:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      hub-url:
+        type: string
+        default: https://hub.brokspace.org
+      entrypoint-asset:
+        description: >-
+          For a native shard: the name of a linux-x86_64 release asset of this version (one of the Hub's sources, digest
+          checked) to place at the manifest's `entrypoint` before checking. Empty for skill-only shards.
+        type: string
+        default: ""
+    outputs:
+      verdict:
+        value: ${{ jobs.evidence.outputs.verdict }}
+
+permissions: {}
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # the Hub authenticates this job by its OIDC token
+    outputs:
+      verdict: ${{ steps.check.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: shard
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: brokspace/brok-shard-check
+          # The checker that runs is pinned here, not chosen by the caller.
+          ref: d3b6c3cbba8510593618b7bfc69009ced3246d68
+          path: checker
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      - name: Build the checker
+        run: cargo build --release --locked --quiet --manifest-path checker/Cargo.toml --target-dir "$RUNNER_TEMP/bsc"
+
+      - name: Read the version from the Hub and check every source
+        id: hub
+        env:
+          HUB: ${{ inputs.hub-url }}
+          NS: ${{ inputs.namespace }}
+          NAME: ${{ inputs.name }}
+          VERSION: ${{ inputs.version }}
+          ENTRY_ASSET: ${{ inputs.entrypoint-asset }}
+        run: |
+          set -euo pipefail
+          for v in "$NS" "$NAME"; do [[ "$v" =~ ^[a-z0-9][a-z0-9-]{0,63}$ ]] || { echo "::error::invalid name"; exit 2; }; done
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]] || { echo "::error::invalid version"; exit 2; }
+          curl -fsSL "$HUB/api/v1/packages/$NS/$NAME/versions/$VERSION/install" -o "$RUNNER_TEMP/install.json"
+          commit=$(jq -r '.commitSha // empty' "$RUNNER_TEMP/install.json")
+          if [ -n "$commit" ] && [ "$commit" != "$GITHUB_SHA" ]; then
+            echo "::error::The Hub records commit $commit for $VERSION; this run is at $GITHUB_SHA. Run it on the release tag."; exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/assets"
+          jq -c '.sources[]' "$RUNNER_TEMP/install.json" | while read -r s; do
+            ref=$(jq -r .ref <<<"$s"); want=$(jq -r .digest <<<"$s")
+            case "$ref" in "https://github.com/$GITHUB_REPOSITORY/releases/download/"*) ;; *) echo "::error::unexpected source $ref"; exit 1;; esac
+            file="$RUNNER_TEMP/assets/${ref##*/}"
+            curl -fsSL "$ref" -o "$file"
+            got="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            [ "$got" = "$want" ] || { echo "::error::${ref##*/}: digest $got, the Hub recorded $want"; exit 1; }
+            echo "verified ${ref##*/} $got"
+          done
+          if [ -n "$ENTRY_ASSET" ]; then
+            [[ "$ENTRY_ASSET" =~ ^[A-Za-z0-9._-]+$ ]] && [ -f "$RUNNER_TEMP/assets/$ENTRY_ASSET" ] || { echo "::error::entrypoint-asset is not a source of this version"; exit 2; }
+            entry=$(jq -r '.entrypoint // empty' shard/shard.json)
+            case "$entry" in ""|/*|*..*) echo "::error::no usable entrypoint in shard.json"; exit 2;; esac
+            mkdir -p "shard/$(dirname "$entry")"
+            install -m 0755 "$RUNNER_TEMP/assets/$ENTRY_ASSET" "shard/$entry"
+          fi
+          echo "digest=$(jq -r .digest "$RUNNER_TEMP/install.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Check
+        id: check
+        env:
+          DIGEST: ${{ steps.hub.outputs.digest }}
+        run: |
+          set +e
+          set -uo pipefail
+          facts=(--repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" --artifact-digest "$DIGEST")
+          [ "${GITHUB_REF_TYPE:-}" = tag ] && facts+=(--tag "$GITHUB_REF_NAME")
+          "$RUNNER_TEMP/bsc/release/brok-shard-check" check shard --profile public-registry --format json \
+            -o "$RUNNER_TEMP/report.json" "${facts[@]}"
+          code=$?
+          [ "$code" -eq 2 ] && { echo "::error::checker usage error"; exit 2; }
+          [ -s "$RUNNER_TEMP/report.json" ] || { echo "::error::no report"; exit 3; }
+          echo "verdict=$(jq -r .verdict "$RUNNER_TEMP/report.json")" >> "$GITHUB_OUTPUT"
+          jq -c '{verdict, findings: [.findings[] | select(.status != "passed") | {ruleId, status, message}]}' "$RUNNER_TEMP/report.json"
+
+      - name: Post the report to the Hub
+        env:
+          HUB: ${{ inputs.hub-url }}
+          NS: ${{ inputs.namespace }}
+          NAME: ${{ inputs.name }}
+          VERSION: ${{ inputs.version }}
+          DIGEST: ${{ steps.hub.outputs.digest }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          jq --arg digest "$DIGEST" --arg ref "$RUN_URL" '{
+              checkerVersion: .checker.version,
+              rulesetVersion: .ruleset.version,
+              verdict: .verdict,
+              analyzedDigest: $digest,
+              reportRef: $ref,
+              findings: [.findings[:500][] | {ruleId, severity, status, message: (.message[:1000])}
+                         + (if .location then {location: (.location[:300])} else {} end)]
+            }' "$RUNNER_TEMP/report.json" > "$RUNNER_TEMP/body.json"
+          token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$HUB" | jq -r .value)
+          echo "::add-mask::$token"
+          code=$(curl -sS -o "$RUNNER_TEMP/answer.json" -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $token" -H 'content-type: application/json' \
+            --data-binary @"$RUNNER_TEMP/body.json" \
+            "$HUB/api/v1/packages/$NS/$NAME/versions/$VERSION/evidence")
+          jq . "$RUNNER_TEMP/answer.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$code" = 201 ] || { echo "::error::The Hub answered $code"; exit 1; }
