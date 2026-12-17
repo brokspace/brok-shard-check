@@ -172,7 +172,7 @@ fn rules_that_did_not_finish_are_notifications_not_silence() {
 fn the_sbom_is_cyclonedx_and_says_what_it_leaves_out() {
     let analysis = analyze(&fixture("valid-process"), &options("default", provenance())).unwrap();
     let manifest = analysis.manifest.unwrap();
-    let bom = sbom::to_value(&manifest, analysis.report.subject.tree_digest.as_deref(), &provenance(), "0.1.0");
+    let bom = sbom::to_value(&manifest, analysis.report.subject.tree_digest.as_deref(), &provenance(), "0.1.0", &[]);
     assert_eq!(bom["bomFormat"], "CycloneDX");
     assert_eq!(bom["specVersion"], "1.6");
     let component = &bom["metadata"]["component"];
@@ -201,7 +201,7 @@ fn prebuilt_releases_are_components_with_their_hashes() {
     )
     .unwrap();
     let analysis = analyze(tmp.path(), &Options::default()).unwrap();
-    let bom = sbom::to_value(&analysis.manifest.unwrap(), None, &Provenance::default(), "0.1.0");
+    let bom = sbom::to_value(&analysis.manifest.unwrap(), None, &Provenance::default(), "0.1.0", &[]);
     let file = &bom["components"][0];
     assert_eq!(file["type"], "file");
     assert_eq!(file["name"], "a-b-linux");

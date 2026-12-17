@@ -287,6 +287,7 @@ fn run(command: Command) -> Result<ExitCode, String> {
                 analysis.report.subject.tree_digest.as_deref(),
                 &options.provenance,
                 CHECKER_VERSION,
+                &analysis.pockets,
             );
             emit(sbom::render(&bom), output.as_ref())?;
             Ok(ExitCode::SUCCESS)

@@ -1,0 +1,6 @@
+Copied byte for byte from brokspace/brok crates/brok-pocket/tests/vectors/ at commit 1665cfa
+(feat(pocket): brok-pocket crate, shared test vectors and `brok pocket` (#635)).
+
+Do not edit these files here: change them in brok, then copy the folder again and update the commit above.
+`BROK_POCKET_VECTORS=<brok>/crates/brok-pocket/tests/vectors cargo test --test pocket_vectors` checks that this copy
+is the same as a brok checkout.

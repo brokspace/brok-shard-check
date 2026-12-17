@@ -1,6 +1,6 @@
 [package]
 name = "brok-shard-check"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Reproducible checks for Brokspace shards and skills: manifest and package validation, canonical tree hash, JSON, SARIF and SBOM reports"
@@ -12,7 +12,7 @@ keywords = ["brokspace", "shard", "validator", "supply-chain"]
 categories = ["development-tools", "command-line-utilities"]
 
 [dependencies]
-brok-sdk = "0.7"
+brok-sdk = "0.8"
 clap = { version = "4.5", features = ["derive"] }
 regex = { version = "1.11", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
 semver = "1.0"
@@ -26,6 +26,7 @@ p384 = { version = "0.14", default-features = false, features = ["ecdsa", "std"]
 x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 sha2 = "0.11"
 thiserror = "2.0"
+globset = "0.4"
 
 [dev-dependencies]
 tempfile = "3.20"

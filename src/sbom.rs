@@ -17,6 +17,7 @@ pub fn to_value(
     tree_digest: Option<&str>,
     provenance: &Provenance,
     checker_version: &str,
+    pockets: &[crate::pockets::Summary],
 ) -> Value {
     let reference = format!("pkg:generic/{}@{}", manifest.name, manifest.version);
     let mut component = json!({
@@ -60,7 +61,7 @@ pub fn to_value(
     }
 
     // Prebuilt binaries the manifest names, in platform order (the map is sorted).
-    let files: Vec<Value> = manifest
+    let mut files: Vec<Value> = manifest
         .releases
         .iter()
         .map(|(platform, asset)| {
@@ -75,6 +76,21 @@ pub fn to_value(
             })
         })
         .collect();
+    // Pocket Contexts, as data components named by their folder, with the digest of their sources.
+    for pocket in pockets {
+        files.push(json!({
+            "type": "data",
+            "bom-ref": format!("{reference}#context/{}", pocket.name),
+            "name": pocket.name,
+            "properties": [
+                { "name": "brokspace:path", "value": pocket.path },
+                { "name": "brokspace:source-digest", "value": pocket.source_digest },
+                { "name": "brokspace:pocket-items", "value": pocket.items.to_string() },
+                { "name": "brokspace:pocket-tokens", "value": pocket.tokens.to_string() },
+                { "name": "brokspace:pocket-budget-tokens", "value": pocket.budget_tokens.to_string() },
+            ],
+        }));
+    }
 
     let mut bom = json!({
         "bomFormat": "CycloneDX",

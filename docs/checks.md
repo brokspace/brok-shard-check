@@ -50,6 +50,26 @@ Manifest rules are the ones of `brok-sdk`, not copies of them: the checker calls
 each message to a rule id (anything it does not recognise is `manifest.other`). `permissions.secrets`, which the SDK does
 not know yet, is read beside the manifest as `brok` does.
 
+### Pocket Contexts (ruleset 1.1.0)
+
+A shard whose manifest declares `contexts` (brok-sdk 0.8, brok ADR 0045) gets the `pocket.*` rules in both profiles;
+any other shard gets them as `not_applicable`. The checker reads each pocket as `brok pocket check` does and
+re-implements the format in [`src/pockets.rs`](../src/pockets.rs), without depending on brok: the shared test vectors of
+brok's `brok-pocket` are copied in [`vectors/pockets`](../vectors/pockets) (origin in `vectors/pockets/SOURCE`) and
+must give the same problem codes and the same `pocket.json` bytes (`tests/pocket_vectors.rs`).
+
+| Rule | Problem codes |
+|---|---|
+| `pocket.structure` | every code below that is not a limit, a link or a secret (`front_matter`, `unknown_key`, `invalid_id`, `missing_pocket_md`, `no_pockets`, ...); `io` gives `error` |
+| `pocket.limit` | `too_many_pockets`, `invalid_budget`, `over_budget`, `pocket_md_too_large`, `item_too_large`, `body_too_long`, `too_many_items`, `pocket_too_large` |
+| `pocket.link` | `external_link` |
+| `pocket.secret` | `secret` |
+| `pocket.digest` | each pocket ships a `pocket.json` byte-equal to what its sources compile to (`not_run` when a pocket has problems) |
+
+Each failed finding starts with its code (`[over_budget] ...`) and points at the file, with the line when the problem is
+on one (a key, a link, a secret). The SBOM lists each pocket as a `data` component with its source digest, items,
+tokens and budget.
+
 ## Changing the ruleset
 
 A result must be reproducible by ruleset version. So:
