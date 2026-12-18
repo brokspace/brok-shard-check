@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- End-to-end demo of the trusted release side (brokspace/brok#93): `.github/workflows/release-demo.yml` signs provenance
+  and the checker predicate for a fixture shard on pushes to staging and main, verifies both offline and checks that
+  every field the issue lists is bound. The untrusted `action-test.yml` asserts at run time that it gets no OIDC
+  token, and `tests/workflows.rs` covers the demo (`docs/action.md`).
+
 ## [0.2.0] - 2026-12-18
 
 The first release (issue #16): shards pin its tag's commit instead of a staging commit.
