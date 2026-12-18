@@ -19,7 +19,7 @@ pass it, and the tests show each way a malicious pull request could reach a secr
 ## The action
 
 ```yaml
-- uses: brokspace/brok-shard-check@<full commit SHA>
+- uses: brokspace/brok-shard-check@bd8575d325e5fdf9860e1925580bd99219a73318 # v0.2.0
   with:
     path: dist/pkg               # the package that would be published (shard.json and the program it runs), or, with kind: skill, a skill folder
     profile: public-registry
