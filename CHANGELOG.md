@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+The first release (issue #16): shards pin its tag's commit instead of a staging commit.
+
 ### Changed
 
 - Baseline ruleset 1.1.0 (minor: the new rules apply only to shards that declare `contexts`, which failed the manifest
@@ -17,6 +21,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- `.github/workflows/release.yml`: on a `v*` tag, builds the checker for Linux (x86_64, aarch64), macOS (aarch64) and
+  Windows (x86_64) from the tagged commit, attests each binary with SLSA build provenance and publishes them with the
+  version's changelog section as notes. Promote now runs with `release: true`, so the version in `Cargo.toml` is tagged
+  once it reaches `main`.
 - Pocket Contexts (issue #26): rules `pocket.structure`, `pocket.limit`, `pocket.link`, `pocket.secret` and
   `pocket.digest` for shards that declare `contexts`, in JSON, SARIF (file and line) and the text report; the SBOM lists
   pockets as `data` components. The format is re-implemented in `src/pockets.rs` and pinned by brok's shared vectors,
