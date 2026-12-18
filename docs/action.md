@@ -61,6 +61,31 @@ Three statements about the artifact digest, all signed with the workflow's Sigst
 2. The checker predicate ([`predicate.md`](predicate.md)): checker and ruleset version, verdict, tree digest, report and SBOM digests.
 3. The SBOM (`actions/attest-sbom`).
 
+## End-to-end demo and the untrusted-PR test (brokspace/brok#93)
+
+- `.github/workflows/release-demo.yml` runs the trusted side on every push to `staging` and `main` (never on a pull
+  request): it packages `tests/fixtures/valid-process`, runs the action, signs SLSA provenance and the checker predicate
+  with GitHub Artifact Attestations, then verifies both bundles offline with `verify-attestation` (pinned repository,
+  workflow, commit and ref) and fails unless each field below matches what the run itself knows.
+- `.github/workflows/action-test.yml` is the untrusted side: it runs for pull requests, has no `id-token` permission
+  and references no secret, and a step asserts at run time that no OIDC token was issued to it, so pull request code
+  can neither sign nor post evidence to the Hub (which accepts only OIDC tokens of `TRUSTED_WORKFLOWS`).
+- `tests/workflows.rs` lints every shipped workflow, checks the demo never triggers on a pull request, and proves that
+  each way a malicious pull request could reach a secret (`pull_request_target` or `workflow_run` with a checkout, a
+  `secrets.*` read, `secrets: inherit`, signing permissions, mutable action tags, script injection, persisted
+  credentials) is a finding of `lint-workflows`.
+
+| Field of brok#93 | Bound by | Checked in the demo |
+|---|---|---|
+| artifact digest | the statement's signed subject | `subjectDigest` and `source.artifactDigest` equal the tarball's SHA-256 |
+| source digest | `subject.treeDigest` | equals `brok-shard-check digest` of the package |
+| repository, commit | Fulcio certificate and `source` | both equal `GITHUB_REPOSITORY` and `GITHUB_SHA` |
+| workflow identity, issuer | Fulcio certificate | `.github/workflows/release-demo.yml`, `https://token.actions.githubusercontent.com` |
+| checker and ruleset version | predicate | `checker.version` equals `Cargo.toml` |
+| SBOM and report refs | `report.digest`, `sbom.digest` | equal the SHA-256 of the files written |
+| verdict | predicate | `passed` |
+| timestamp | transparency log integration time | `signedAt` is set |
+
 ## Where the action lives
 
 The issue asks for a repository `brokspace/brok-shard-action`. The action is the root `action.yml` of this repository for

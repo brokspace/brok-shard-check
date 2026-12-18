@@ -11,7 +11,8 @@ fn root() -> PathBuf {
 }
 
 fn shipped() -> Vec<PathBuf> {
-    let mut files = vec![root().join(".github/workflows/action-test.yml")];
+    let mut files =
+        vec![root().join(".github/workflows/action-test.yml"), root().join(".github/workflows/release-demo.yml")];
     for entry in std::fs::read_dir(root().join("templates")).unwrap() {
         files.push(entry.unwrap().path());
     }
@@ -75,4 +76,23 @@ fn every_way_a_malicious_pull_request_could_get_a_secret_is_refused() {
         let found = lint("attack.yml", yaml);
         assert!(found.iter().any(|f| f.rule == *rule), "{what}: expected {rule}, got {found:#?}");
     }
+}
+
+#[test]
+fn the_end_to_end_demo_signs_only_outside_pull_requests_and_the_test_job_gets_no_token() {
+    let yaml = |f: &str| -> String {
+        std::fs::read_to_string(root().join(f))
+            .unwrap()
+            .lines()
+            .filter(|l| !l.trim_start().starts_with('#'))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let demo = yaml(".github/workflows/release-demo.yml");
+    assert!(!demo.contains("pull_request"), "the signing demo never runs for a pull request");
+    assert!(demo.contains("id-token: write") && demo.contains("\npermissions:\n  contents: read\n"));
+    let test = yaml(".github/workflows/action-test.yml");
+    assert!(test.contains("pull_request:") && !test.contains("pull_request_target"));
+    assert!(!test.contains("id-token") && !test.contains("secrets."));
+    assert!(test.contains("ACTIONS_ID_TOKEN_REQUEST_URL"), "the run-time check is still there");
 }

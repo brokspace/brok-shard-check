@@ -1,0 +1,97 @@
+# End-to-end demo of the trusted side (brokspace/brok#93): the same steps as templates/release.yml, run on a fixture
+# shard, then the signed attestations are verified offline with `verify-attestation` and every field the Hub relies on
+# is compared with what the run knows. It runs only on pushes to staging and main and by hand: never on a pull
+# request, which is the point (the untrusted side is action-test.yml, whose job proves at run time that it has no OIDC
+# token and no secret). It publishes nothing; the attestations it signs are about a throwaway tarball.
+name: Release demo
+
+on:
+  push:
+    branches: [staging, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-demo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # the OIDC token Sigstore signs for
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+
+      - name: Package the fixture shard
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp -R tests/fixtures/valid-process dist/pkg
+          tar -C dist -czf dist/demo-shard.tar.gz pkg
+          echo "DIGEST=sha256:$(sha256sum dist/demo-shard.tar.gz | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - uses: ./
+        id: check
+        with:
+          path: dist/pkg
+          profile: public-registry
+          artifact-digest: ${{ env.DIGEST }}
+          output-dir: dist/check
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        id: provenance
+        with:
+          subject-path: dist/demo-shard.tar.gz
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: predicate
+        with:
+          subject-path: dist/demo-shard.tar.gz
+          predicate-type: https://brokspace.org/shard-check/v1
+          predicate-path: dist/check/predicate.json
+
+      - name: The attestations bind every field of brok#93
+        env:
+          PROVENANCE: ${{ steps.provenance.outputs.bundle-path }}
+          PREDICATE: ${{ steps.predicate.outputs.bundle-path }}
+          WORKFLOW: .github/workflows/release-demo.yml
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/brok-shard-check-target/release/brok-shard-check"
+          common=(--artifact dist/demo-shard.tar.gz --repository "$GITHUB_REPOSITORY" --workflow "$WORKFLOW"
+            --commit "$GITHUB_SHA" --ref "$GITHUB_REF" --format json)
+          "$bin" verify-attestation --bundle "$PROVENANCE" "${common[@]}" > prov.json
+          "$bin" verify-attestation --bundle "$PREDICATE" --predicate-type https://brokspace.org/shard-check/v1 "${common[@]}" > pred.json
+          jq . pred.json
+          tree=$("$bin" digest dist/pkg)
+          report=sha256:$(sha256sum dist/check/report.json | cut -d' ' -f1)
+          sbom=sha256:$(sha256sum dist/check/sbom.cdx.json | cut -d' ' -f1)
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          # Each line is one field of the issue and where it is bound; any mismatch fails the job.
+          jq -e --arg digest "$DIGEST" --arg tree "$tree" --arg repo "$GITHUB_REPOSITORY" --arg commit "$GITHUB_SHA" \
+                --arg wf "$WORKFLOW" --arg report "$report" --arg sbom "$sbom" --arg version "$version" '
+            (.. | objects | select(has("subjectDigest"))) as $r | $r.predicate as $p |
+            ($r.subjectDigest == $digest)                                  # artifact digest: the signed subject
+            and ($p.subject.treeDigest == $tree)                           # source digest
+            and ($r.signer.repository == $repo and $p.source.repository == $repo)   # repository
+            and ($r.signer.commit == $commit and $p.source.commit == $commit)       # commit
+            and ($r.signer.workflowPath == $wf)                            # workflow identity
+            and ($r.signer.issuer == "https://token.actions.githubusercontent.com") # issuer
+            and ($p.checker.version == $version and ($p.ruleset.version | length) > 0) # checker and ruleset version
+            and ($p.report.digest == $report and $p.sbom.digest == $sbom)  # report and SBOM refs
+            and ($p.verdict == "passed")                                   # verdict
+            and ($r.signedAt > 0)                                          # timestamp: the log integration time
+            and ($p.source.artifactDigest == $digest)
+          ' pred.json
+          jq -e '(.. | objects | select(has("provenance"))).provenance.repository' prov.json
+          echo "Every field is bound: artifact $DIGEST, tree $tree, $GITHUB_REPOSITORY@$GITHUB_SHA, $WORKFLOW" >> "$GITHUB_STEP_SUMMARY"

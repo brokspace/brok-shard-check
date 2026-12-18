@@ -29,6 +29,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: stable
+      # brok#93, at run time: this job runs untrusted pull request code and cannot sign or reach the Hub as a trusted
+      # workflow, because no OIDC token is issued to it (no id-token permission) and it references no secret.
+      - name: No OIDC token reaches the untrusted job
+        run: |
+          set -euo pipefail
+          test -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && test -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
+          echo "no OIDC token: this job cannot sign or post evidence"
       - name: Run the action on a fixture
         id: check
         uses: ./
