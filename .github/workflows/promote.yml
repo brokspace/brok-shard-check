@@ -17,5 +17,5 @@ jobs:
   promote:
     uses: brokspace/.github/.github/workflows/promote.yml@main
     with:
-      release: false
+      release: true
     secrets: inherit
