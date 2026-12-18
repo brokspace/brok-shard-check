@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- `templates/release.yml`, `templates/shard-check.yml`, `docs/action.md` and the checker `hub-evidence.yml` builds now pin
+  the v0.2.0 release commit (`bd8575d`, `# v0.2.0`) instead of a placeholder or a staging commit (issue #16).
+
 ### Added
 
 - End-to-end demo of the trusted release side (brokspace/brok#93): `.github/workflows/release-demo.yml` signs provenance

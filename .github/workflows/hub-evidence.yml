@@ -6,7 +6,7 @@
 #   jobs:
 #     evidence:
 #       permissions: { contents: read, id-token: write }
-#       uses: brokspace/brok-shard-check/.github/workflows/hub-evidence.yml@<sha>
+#       uses: brokspace/brok-shard-check/.github/workflows/hub-evidence.yml@bd8575d325e5fdf9860e1925580bd99219a73318 # v0.2.0
 #       with: { namespace: brokspace, name: my-shard, version: ${{ inputs.version }} }
 #
 # The Hub accepts the report only because of who sends it: a GitHub OIDC token naming this file as the job workflow
@@ -61,7 +61,7 @@ jobs:
         with:
           repository: brokspace/brok-shard-check
           # The checker that runs is pinned here, not chosen by the caller.
-          ref: d3b6c3cbba8510593618b7bfc69009ced3246d68
+          ref: bd8575d325e5fdf9860e1925580bd99219a73318 # v0.2.0
           path: checker
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
