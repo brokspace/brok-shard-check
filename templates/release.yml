@@ -37,7 +37,7 @@ jobs:
           echo "DIGEST=sha256:$(sha256sum "dist/shard-$TAG.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_ENV"
       # --- end of what you replace ---
 
-      - uses: brokspace/brok-shard-check@0000000000000000000000000000000000000000 # replace with the commit of brok-shard-check you reviewed
+      - uses: brokspace/brok-shard-check@bd8575d325e5fdf9860e1925580bd99219a73318 # v0.2.0
         id: check
         with:
           path: dist/pkg
