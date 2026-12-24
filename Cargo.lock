@@ -102,9 +102,9 @@ dependencies = [
 
 [[package]]
 name = "brok-sdk"
-version = "0.8.0"
+version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8ff36d8a7dfa70d387f2b68ff1dad731c4121674a017306b05207d8a03529ccc"
+checksum = "f817e995d61fdf4b85be5534ea6252a5b931820807df0c42d0e7f43438051105"
 dependencies = [
  "bytes",
  "futures-util",
