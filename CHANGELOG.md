@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.2.2] - 2027-01-01
+
+### Changed
+
+- Bump dtolnay/rust-toolchain from df2a88e9fe4098bad09cb42c3dec7187f15861fc to d915a31d3cb64096b97269d1c7dd6373c82e7d31 (#43)
+- Bump github/codeql-action/upload-sarif from 4.39.6 to 4.39.7 (#44)
+
 ## [0.2.1] - 2026-12-24
 
 ### Changed
