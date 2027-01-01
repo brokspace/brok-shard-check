@@ -1,6 +1,6 @@
 [package]
 name = "brok-shard-check"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 rust-version = "1.88"
 description = "Reproducible checks for Brokspace shards and skills: manifest and package validation, canonical tree hash, JSON, SARIF and SBOM reports"
