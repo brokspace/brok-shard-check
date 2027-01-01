@@ -56,7 +56,7 @@ jobs:
           python3 -c "import json,sys; p=json.load(open(sys.argv[1])); assert p['verdict']=='passed' and p['report']['digest'].startswith('sha256:') and p['sbom']['digest'].startswith('sha256:') and p['subject']['treeDigest'].startswith('tree-v1:sha256:')" "$PREDICATE"
       - name: Upload the SARIF through GitHub's code scanning path
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: action-output/report.sarif
           category: brok-shard-check-fixture
